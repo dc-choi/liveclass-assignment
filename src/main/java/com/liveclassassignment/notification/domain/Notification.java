@@ -1,0 +1,244 @@
+package com.liveclassassignment.notification.domain;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.Lob;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.Version;
+import java.time.LocalDateTime;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+@Entity
+@Table(
+    name = "notification",
+    indexes = {
+        @Index(name = "ix_notification_status_next", columnList = "status, next_attempt_at"),
+        @Index(name = "ix_notification_recipient_created", columnList = "recipient_id, created_at"),
+        @Index(name = "ix_notification_status_locked_until", columnList = "status, locked_until")
+    },
+    uniqueConstraints = {
+        @UniqueConstraint(name = "uq_notification_dedup_key", columnNames = "dedup_key")
+    }
+)
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class Notification {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "recipient_id", nullable = false)
+    private Long recipientId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 50)
+    private NotificationType type;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private NotificationChannel channel;
+
+    @Column(name = "reference_type", length = 50)
+    private String referenceType;
+
+    @Column(name = "reference_id")
+    private Long referenceId;
+
+    @Column(name = "dedup_key", nullable = false, unique = true, length = 255)
+    private String dedupKey;
+
+    @Lob
+    @Column(columnDefinition = "TEXT")
+    private String payload;
+
+    @Column(name = "rendered_subject", length = 500)
+    private String renderedSubject;
+
+    @Lob
+    @Column(name = "rendered_body", columnDefinition = "TEXT")
+    private String renderedBody;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private NotificationStatus status;
+
+    @Column(name = "attempt_count", nullable = false)
+    private int attemptCount;
+
+    @Column(name = "max_attempts", nullable = false)
+    private int maxAttempts;
+
+    @Column(name = "next_attempt_at", nullable = false)
+    private LocalDateTime nextAttemptAt;
+
+    @Column(name = "scheduled_at")
+    private LocalDateTime scheduledAt;
+
+    @Column(name = "last_error", length = 1000)
+    private String lastError;
+
+    @Column(name = "locked_by", length = 64)
+    private String lockedBy;
+
+    @Column(name = "locked_until")
+    private LocalDateTime lockedUntil;
+
+    @Column(name = "read_at")
+    private LocalDateTime readAt;
+
+    @Version
+    @Column(nullable = false)
+    private Long version;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private LocalDateTime updatedAt;
+
+    @Column(name = "sent_at")
+    private LocalDateTime sentAt;
+
+    @PrePersist
+    void onCreate() {
+        LocalDateTime now = LocalDateTime.now();
+        this.createdAt = now;
+        this.updatedAt = now;
+    }
+
+    @PreUpdate
+    void onUpdate() {
+        this.updatedAt = LocalDateTime.now();
+    }
+
+    public static Notification newPending(
+        Long recipientId,
+        NotificationType type,
+        NotificationChannel channel,
+        String referenceType,
+        Long referenceId,
+        String dedupKey,
+        String payload,
+        int maxAttempts,
+        LocalDateTime scheduledAt,
+        LocalDateTime now
+    ) {
+        if (recipientId == null) throw new IllegalArgumentException("recipientId required");
+        if (type == null) throw new IllegalArgumentException("type required");
+        if (channel == null) throw new IllegalArgumentException("channel required");
+        if (dedupKey == null || dedupKey.isBlank()) throw new IllegalArgumentException("dedupKey required");
+        if (maxAttempts <= 0) throw new IllegalArgumentException("maxAttempts must be positive");
+
+        Notification n = new Notification();
+        n.recipientId = recipientId;
+        n.type = type;
+        n.channel = channel;
+        n.referenceType = referenceType;
+        n.referenceId = referenceId;
+        n.dedupKey = dedupKey;
+        n.payload = payload;
+        n.maxAttempts = maxAttempts;
+        n.attemptCount = 0;
+        n.status = NotificationStatus.PENDING;
+        n.scheduledAt = scheduledAt;
+        n.nextAttemptAt = scheduledAt != null ? scheduledAt : now;
+        return n;
+    }
+
+    public void markProcessing(String workerId, LocalDateTime lockedUntil) {
+        if (status != NotificationStatus.PENDING) {
+            throw new IllegalStateException("cannot mark PROCESSING from " + status);
+        }
+        if (workerId == null || workerId.isBlank()) {
+            throw new IllegalArgumentException("workerId required");
+        }
+        if (lockedUntil == null) {
+            throw new IllegalArgumentException("lockedUntil required");
+        }
+        this.status = NotificationStatus.PROCESSING;
+        this.lockedBy = workerId;
+        this.lockedUntil = lockedUntil;
+    }
+
+    public void markSent(LocalDateTime now) {
+        if (status != NotificationStatus.PROCESSING) {
+            throw new IllegalStateException("cannot mark SENT from " + status);
+        }
+        this.status = NotificationStatus.SENT;
+        this.sentAt = now;
+        this.lockedBy = null;
+        this.lockedUntil = null;
+        this.lastError = null;
+    }
+
+    public void markFailed(String error, LocalDateTime nextAttemptAt) {
+        if (status != NotificationStatus.PROCESSING) {
+            throw new IllegalStateException("cannot mark FAILED from " + status);
+        }
+        this.attemptCount++;
+        this.lastError = truncate(error, 1000);
+        this.lockedBy = null;
+        this.lockedUntil = null;
+        if (attemptCount >= maxAttempts) {
+            this.status = NotificationStatus.DEAD_LETTER;
+        } else {
+            if (nextAttemptAt == null) {
+                throw new IllegalArgumentException("nextAttemptAt required when retrying");
+            }
+            this.status = NotificationStatus.PENDING;
+            this.nextAttemptAt = nextAttemptAt;
+        }
+    }
+
+    public void recoverStuck() {
+        if (status != NotificationStatus.PROCESSING) {
+            return;
+        }
+        this.status = NotificationStatus.PENDING;
+        this.lockedBy = null;
+        this.lockedUntil = null;
+    }
+
+    public void markRead(LocalDateTime now) {
+        if (this.readAt == null) {
+            this.readAt = now;
+        }
+    }
+
+    public void resetForManualRetry(LocalDateTime now) {
+        if (status != NotificationStatus.DEAD_LETTER) {
+            throw new IllegalStateException("manual retry allowed only from DEAD_LETTER, was " + status);
+        }
+        this.status = NotificationStatus.PENDING;
+        this.attemptCount = 0;
+        this.nextAttemptAt = now;
+        this.lockedBy = null;
+        this.lockedUntil = null;
+    }
+
+    public boolean isLockExpired(LocalDateTime now) {
+        return lockedUntil == null || lockedUntil.isBefore(now);
+    }
+
+    public boolean isRead() {
+        return readAt != null;
+    }
+
+    private static String truncate(String value, int maxLength) {
+        if (value == null) return null;
+        if (value.length() <= maxLength) return value;
+        return value.substring(0, maxLength);
+    }
+}
