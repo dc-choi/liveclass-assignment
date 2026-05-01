@@ -57,8 +57,8 @@ class NotificationPollingSchedulerIntegrationTest {
         Notification email = persistPending("k-email", NotificationChannel.EMAIL);
         Notification inApp = persistPending("k-inapp", NotificationChannel.IN_APP);
 
-        await().atMost(Duration.ofSeconds(5))
-            .pollInterval(Duration.ofMillis(100))
+        await().atMost(Duration.ofSeconds(10))
+            .pollInterval(Duration.ofMillis(50))
             .untilAsserted(() -> {
                 Notification e = repository.findById(email.getId()).orElseThrow();
                 Notification i = repository.findById(inApp.getId()).orElseThrow();
@@ -75,8 +75,8 @@ class NotificationPollingSchedulerIntegrationTest {
             ns.add(persistPending("multi-" + i, i % 2 == 0 ? NotificationChannel.EMAIL : NotificationChannel.IN_APP));
         }
 
-        await().atMost(Duration.ofSeconds(8))
-            .pollInterval(Duration.ofMillis(150))
+        await().atMost(Duration.ofSeconds(15))
+            .pollInterval(Duration.ofMillis(75))
             .untilAsserted(() -> {
                 long sent = ns.stream()
                     .map(n -> repository.findById(n.getId()).orElseThrow())

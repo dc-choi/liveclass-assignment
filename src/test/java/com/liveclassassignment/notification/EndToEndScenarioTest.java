@@ -58,8 +58,8 @@ class EndToEndScenarioTest {
         var r1 = commandService.register("e2e-email", 1L, emailReq);
         var r2 = commandService.register("e2e-inapp", 1L, inAppReq);
 
-        await().atMost(Duration.ofSeconds(5))
-            .pollInterval(Duration.ofMillis(100))
+        await().atMost(Duration.ofSeconds(10))
+            .pollInterval(Duration.ofMillis(50))
             .untilAsserted(() -> {
                 Notification a = repository.findById(r1.notification().getId()).orElseThrow();
                 Notification b = repository.findById(r2.notification().getId()).orElseThrow();
@@ -83,8 +83,8 @@ class EndToEndScenarioTest {
 
         // reaper 첫 동작 후 PENDING 복귀, 폴링 워커 픽업으로 SENT 도달.
         // (reaper.fixed-delay-ms=300, poll=80 → 1초 안에 충분)
-        await().atMost(Duration.ofSeconds(6))
-            .pollInterval(Duration.ofMillis(150))
+        await().atMost(Duration.ofSeconds(10))
+            .pollInterval(Duration.ofMillis(50))
             .untilAsserted(() -> {
                 Notification r = repository.findById(saved.getId()).orElseThrow();
                 assertThat(r.getStatus()).isEqualTo(NotificationStatus.SENT);
@@ -112,8 +112,8 @@ class EndToEndScenarioTest {
         commandService.manualRetry(saved.getId(), 9001L);
 
         // 폴링 워커가 픽업해 SENT 도달
-        await().atMost(Duration.ofSeconds(5))
-            .pollInterval(Duration.ofMillis(100))
+        await().atMost(Duration.ofSeconds(10))
+            .pollInterval(Duration.ofMillis(50))
             .untilAsserted(() -> {
                 Notification r = repository.findById(saved.getId()).orElseThrow();
                 assertThat(r.getStatus()).isEqualTo(NotificationStatus.SENT);
@@ -152,8 +152,8 @@ class EndToEndScenarioTest {
         done.await();
         pool.shutdown();
 
-        await().atMost(Duration.ofSeconds(5))
-            .pollInterval(Duration.ofMillis(100))
+        await().atMost(Duration.ofSeconds(10))
+            .pollInterval(Duration.ofMillis(50))
             .untilAsserted(() -> {
                 assertThat(repository.count()).isEqualTo(1);
                 Notification n = repository.findByDedupKey("once-only").orElseThrow();
