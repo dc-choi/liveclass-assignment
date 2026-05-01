@@ -1,0 +1,40 @@
+spring:
+  application:
+    name: liveclass-assignment
+
+  datasource:
+    url: jdbc:h2:mem:liveclass-test;MODE=MySQL;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    properties:
+      hibernate:
+        format_sql: false
+    show-sql: false
+    open-in-view: false
+
+notification:
+  retry:
+    max-attempts: 5
+    backoff-seconds: [60, 300, 900, 3600, 21600]
+  worker:
+    # 기본적으로 모든 테스트에서 폴링 비활성화. 폴링 통합 테스트는
+    # @TestPropertySource 로 enabled=true 오버라이드.
+    enabled: false
+    poll-interval-ms: 50
+    batch-size: 20
+    lock-ttl-seconds: 300
+  reaper:
+    fixed-delay-ms: 60000
+  mock:
+    email:
+      failure-rate: 0.0
+
+logging:
+  level:
+    com.liveclassassignment: INFO
+    org.springframework.boot.autoconfigure: WARN

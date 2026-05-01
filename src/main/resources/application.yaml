@@ -32,6 +32,7 @@ notification:
     max-attempts: 5
     backoff-seconds: [60, 300, 900, 3600, 21600]
   worker:
+    enabled: true
     poll-interval-ms: 1000
     batch-size: 20
     lock-ttl-seconds: 300
