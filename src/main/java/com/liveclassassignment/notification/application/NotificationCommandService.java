@@ -36,6 +36,11 @@ public class NotificationCommandService {
         if (dedupKey == null || dedupKey.isBlank()) {
             throw new IllegalArgumentException("dedupKey required");
         }
+        // 진입점 fail-fast: DB 조회 전에 길이 차단. 도메인 메서드(newPending)에도
+        // 동일 검증 있으나 진입점 검증이 더 빠르고 명시적.
+        if (dedupKey.length() > 255) {
+            throw new IllegalArgumentException("dedupKey too long: max 255, was " + dedupKey.length());
+        }
         if (requestedBy == null) {
             throw new IllegalArgumentException("requestedBy required");
         }

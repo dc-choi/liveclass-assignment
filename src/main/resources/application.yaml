@@ -56,4 +56,5 @@ notification:
 
 logging:
   level:
-    com.liveclassassignment: DEBUG
+    # 운영 기본 INFO. 개발자 디버깅은 dev profile (application-dev.yaml) 활성화.
+    com.liveclassassignment: INFO

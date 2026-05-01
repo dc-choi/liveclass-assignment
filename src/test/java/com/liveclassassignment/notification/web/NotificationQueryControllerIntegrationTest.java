@@ -1,5 +1,6 @@
 package com.liveclassassignment.notification.web;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -147,6 +148,44 @@ class NotificationQueryControllerIntegrationTest {
                 .header("X-User-Id", "42")
                 .param("size", "200"))
             .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("페이징 sort 안정성 — 같은 createdAt 다수 row 도 페이지 간 누락/중복 없음")
+    void pagination_sort_is_stable() throws Exception {
+        // 동일 시각으로 강제 영속하기 위해 10개를 빠르게 saveAndFlush
+        // (createdAt 정밀도가 ms 라 같은 시각으로 떨어지는 row 가 생길 수 있음).
+        // id secondary sort key 로 안정 정렬을 보장.
+        for (int i = 0; i < 10; i++) {
+            persist(42L, "stable-" + i, false);
+        }
+
+        // page 0 size 4
+        mockMvc.perform(get("/api/v1/notifications")
+                .header("X-User-Id", "42")
+                .param("page", "0")
+                .param("size", "4"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items.length()").value(4))
+            .andExpect(jsonPath("$.totalElements").value(10));
+
+        // page 1 size 4 + page 2 size 4 — 누적해서 모든 10개가 정확히 한 번씩 나오는지 확인
+        java.util.Set<Long> seenIds = new java.util.HashSet<>();
+        for (int p = 0; p < 3; p++) {
+            String body = mockMvc.perform(get("/api/v1/notifications")
+                    .header("X-User-Id", "42")
+                    .param("page", String.valueOf(p))
+                    .param("size", "4"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+            // items 안의 id 추출 (간단한 정규식)
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"id\":(\\d+)").matcher(body);
+            while (m.find()) {
+                Long id = Long.parseLong(m.group(1));
+                assertThat(seenIds.add(id)).as("id %d 중복 노출", id).isTrue();
+            }
+        }
+        assertThat(seenIds).hasSize(10);
     }
 
     @Test

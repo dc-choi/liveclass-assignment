@@ -61,7 +61,10 @@ public class NotificationController {
         @RequestParam(defaultValue = "0") @Min(0) int page,
         @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size
     ) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        // createdAt 동일 시 비결정적 순서 → 페이지 간 누락/중복 가능성. id 를 secondary
+        // key 로 추가해 안정 정렬 보장 (일괄 등록 시나리오에서도 정확).
+        Pageable pageable = PageRequest.of(page, size,
+            Sort.by(Sort.Direction.DESC, "createdAt", "id"));
         return PagedResponse.from(queryService.listForRecipient(callerId, read, pageable));
     }
 
