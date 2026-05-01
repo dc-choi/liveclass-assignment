@@ -2,6 +2,7 @@ package com.liveclassassignment.notification.application.dto;
 
 import com.liveclassassignment.notification.domain.NotificationChannel;
 import com.liveclassassignment.notification.domain.NotificationType;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -18,7 +19,11 @@ public record RegisterNotificationRequest(
      * 인덱스/조회 부하 회피를 위해 10KB 로 제한.
      */
     @Size(max = 10_000) String payload,
-    @Min(1) Integer maxAttempts,
+    /**
+     * 1~20 범위. 너무 큰 값은 backoff 시퀀스의 마지막 값(예: 6h)이 무한 반복되며
+     * 외부 시스템에 과도한 부하 → 상한 강제.
+     */
+    @Min(1) @Max(20) Integer maxAttempts,
     LocalDateTime scheduledAt
 ) {
 }

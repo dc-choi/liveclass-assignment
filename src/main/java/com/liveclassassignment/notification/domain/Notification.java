@@ -209,7 +209,7 @@ public class Notification {
             throw new NotificationStateException("cannot mark FAILED from " + status);
         }
         this.attemptCount++;
-        this.lastError = truncate(error, 1000);
+        this.lastError = LastErrorMessages.truncate(error);
         this.lockedBy = null;
         this.lockedUntil = null;
         if (attemptCount >= maxAttempts) {
@@ -257,11 +257,5 @@ public class Notification {
         if (!Objects.equals(this.recipientId, callerId)) {
             throw new NotificationNotFoundException(this.id);
         }
-    }
-
-    private static String truncate(String value, int maxLength) {
-        if (value == null) return null;
-        if (value.length() <= maxLength) return value;
-        return value.substring(0, maxLength);
     }
 }

@@ -22,6 +22,8 @@ public record NotificationProperties(
                     throw new IllegalArgumentException("backoffSeconds entries must be positive");
                 }
             }
+            // 외부 List 변경에 영향받지 않도록 immutable copy
+            backoffSeconds = List.copyOf(backoffSeconds);
         }
     }
 

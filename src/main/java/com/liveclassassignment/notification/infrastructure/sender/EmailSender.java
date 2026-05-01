@@ -41,6 +41,6 @@ public class EmailSender implements NotificationSender {
             notification.getRecipientId(),
             notification.getType(),
             notification.getDedupKey(),
-            notification.getDedupKey());
+            notification.getAttemptCount() + 1);
     }
 }

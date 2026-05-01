@@ -1,5 +1,6 @@
 package com.liveclassassignment.notification.application;
 
+import com.liveclassassignment.notification.domain.LastErrorMessages;
 import com.liveclassassignment.notification.domain.NotificationRepository;
 import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +26,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class NotificationFinalizer {
 
     private static final Logger log = LoggerFactory.getLogger(NotificationFinalizer.class);
-    private static final int LAST_ERROR_MAX_LENGTH = 1000;
 
     private final NotificationRepository repository;
     private final RetryPolicy retryPolicy;
@@ -51,7 +51,7 @@ public class NotificationFinalizer {
                                           int currentAttemptCount, int maxAttempts,
                                           LocalDateTime now) {
         int nextAttemptCount = currentAttemptCount + 1;
-        String truncated = truncate(error);
+        String truncated = LastErrorMessages.truncate(error);
 
         if (nextAttemptCount >= maxAttempts) {
             int updated = repository.markDeadLetterCas(id, workerId, truncated);
@@ -80,19 +80,12 @@ public class NotificationFinalizer {
      */
     @Transactional
     public DispatchResult finalizePermanentFailure(Long id, String workerId, String error) {
-        int updated = repository.markDeadLetterCas(id, workerId, truncate(error));
+        int updated = repository.markDeadLetterCas(id, workerId, LastErrorMessages.truncate(error));
         if (updated == 0) {
             log.warn("lost lock on permanent-failure path: notification {} no longer owned by worker {}",
                 id, workerId);
             return DispatchResult.LOST_LOCK;
         }
         return DispatchResult.DEAD_LETTERED;
-    }
-
-    private static String truncate(String error) {
-        if (error == null) return null;
-        return error.length() <= LAST_ERROR_MAX_LENGTH
-            ? error
-            : error.substring(0, LAST_ERROR_MAX_LENGTH);
     }
 }

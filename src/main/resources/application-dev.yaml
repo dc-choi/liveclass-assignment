@@ -10,3 +10,5 @@ logging:
   level:
     com.liveclassassignment: DEBUG
     org.hibernate.SQL: DEBUG
+    # SQL 파라미터 값까지 로그에 노출 — 개발자 디버깅용. 운영에서는 PII 노출 위험으로 활성 금지.
+    org.hibernate.orm.jdbc.bind: TRACE

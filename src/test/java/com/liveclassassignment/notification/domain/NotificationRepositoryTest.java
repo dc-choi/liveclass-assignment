@@ -36,8 +36,7 @@ class NotificationRepositoryTest {
         Notification saved = repository.save(sample("k-1"));
 
         assertThat(repository.findByDedupKey("k-1")).contains(saved);
-        assertThat(repository.existsByDedupKey("k-1")).isTrue();
-        assertThat(repository.existsByDedupKey("k-other")).isFalse();
+        assertThat(repository.findByDedupKey("k-other")).isEmpty();
     }
 
     @Test

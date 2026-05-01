@@ -14,8 +14,6 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
     Optional<Notification> findByDedupKey(String dedupKey);
 
-    boolean existsByDedupKey(String dedupKey);
-
     Page<Notification> findByRecipientId(Long recipientId, Pageable pageable);
 
     Page<Notification> findByRecipientIdAndReadAtIsNull(Long recipientId, Pageable pageable);
