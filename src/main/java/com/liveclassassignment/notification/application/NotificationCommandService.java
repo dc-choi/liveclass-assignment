@@ -45,15 +45,22 @@ public class NotificationCommandService {
 
     /**
      * 읽음 처리 — 멱등.
-     * 여러 기기에서 동시에 read 요청이 와도 최초 한 번만 readAt 이 기록되고,
-     * 이후 호출은 기존 readAt 을 그대로 보존한다 (Notification.markRead 가 보장).
+     *
+     * CAS UPDATE 로 readAt 갱신 (id + recipientId + readAt IS NULL 조건). 여러 기기에서
+     * 동시에 read 요청이 와도 한 트랜잭션은 영향 1, 나머지는 영향 0 — 둘 다 OK 응답.
+     * 이전 dirty checking + @Version 방식은 동시 호출 시 OptimisticLockException 으로
+     * 한 쪽이 500 응답을 받는 결함이 있었다.
+     *
+     * 소유자 검증은 두 단계:
+     *  1) CAS WHERE 조건의 recipientId 매칭 — 잘못된 사용자가 read 못 하게
+     *  2) findById 후 assertOwnedBy — 본인 알림 외엔 NotFound 응답 보장
      */
     @Transactional
     public NotificationResponse markAsRead(Long id, Long callerId) {
+        repository.markReadIfUnread(id, callerId, LocalDateTime.now(clock));
         Notification n = repository.findById(id)
             .orElseThrow(() -> new NotificationNotFoundException(id));
         n.assertOwnedBy(callerId);
-        n.markRead(LocalDateTime.now(clock));
         return NotificationResponse.from(n);
     }
 

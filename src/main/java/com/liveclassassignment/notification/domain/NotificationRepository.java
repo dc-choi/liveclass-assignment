@@ -117,6 +117,25 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
                           @Param("error") String error);
 
     /**
+     * 읽음 처리 CAS — 본인 알림이고 아직 안 읽은 경우만 readAt 설정.
+     * 여러 기기에서 동시에 read 요청이 오는 시나리오에서 dirty checking + @Version
+     * 으로 OptimisticLockException 이 나는 결함을 회피한다. 영향 행 수:
+     *   1: 첫 read, readAt 갱신
+     *   0: 이미 읽음 / 다른 사용자 / 존재 X — 호출자가 분기
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+        UPDATE Notification n
+        SET n.readAt = :now
+        WHERE n.id = :id
+          AND n.recipientId = :callerId
+          AND n.readAt IS NULL
+        """)
+    int markReadIfUnread(@Param("id") Long id,
+                         @Param("callerId") Long callerId,
+                         @Param("now") LocalDateTime now);
+
+    /**
      * Stuck 회수: PROCESSING 인데 lockedUntil 만료된 row를 PENDING으로 되돌림.
      * 워커가 죽었거나 lockTtl 안에 끝나지 못한 경우 복구.
      * @return 회수된 행 수
