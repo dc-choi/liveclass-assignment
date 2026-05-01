@@ -72,7 +72,7 @@
 - **attempt_count**: ++ on each send failure. 성공/스턱 회수 시 증가 안 됨
 - **max_attempts**: 알림별 정책 (운영 변경이 기존 row 영향 안 줌)
 - **next_attempt_at**: 폴링 픽업 시각 게이트
-- **scheduled_at**: 예약 발송 (선택) — `next_attempt_at`을 미래로 두는 방식
+- **scheduled_at**: 예약 발송 (선택). **원래 예약된 시각** — 첫 시도 게이트로만 의미 있음. 실패 후 재시도 시 `next_attempt_at` 만 백오프로 갱신되고 `scheduled_at` 은 보존되어 "이 알림이 언제 예약됐었는가"를 추적 가능. 폴링 게이트는 `next_attempt_at` 만 검사함.
 - **last_error**: 최근 실패 사유 (1000자 truncate)
 
 ### 락 / 동시성

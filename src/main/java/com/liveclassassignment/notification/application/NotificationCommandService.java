@@ -106,6 +106,11 @@ public class NotificationCommandService {
         try {
             return RegistrationResult.created(repository.saveAndFlush(candidate));
         } catch (DataIntegrityViolationException race) {
+            // DataIntegrityViolation 은 dedup_key UNIQUE 충돌 외에도 다른 제약 위반
+            // (NOT NULL, FK 등) 으로 발생할 수 있다. 본 스키마에는 FK 가 없고 NOT NULL
+            // 검증은 DTO @Valid 에서 차단되므로, catch 시점에 도달하는 violation 은
+            // 사실상 dedup_key 충돌. 이 가정이 깨지는 경우(미래 스키마 변경 등)
+            // findByDedupKey 가 빈 결과 → IllegalStateException 으로 fail-fast.
             return repository.findByDedupKey(dedupKey)
                 .map(RegistrationResult::alreadyExists)
                 .orElseThrow(() -> new IllegalStateException(

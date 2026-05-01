@@ -187,6 +187,24 @@ T+5.5  워커A 깨어남 → finalizer.finalizeSuccess CAS
 
 워커B가 commit 마치고 워커A가 LOST_LOCK으로 빠지면 정합성은 유지. 단 외부에는 메일/푸시가 두 번 발송될 수 있음 — Sender 어댑터가 멱등하거나(이메일 message-id 중복 차단 등) 클라이언트가 멱등 처리 필요. 운영 시 lockTtl ≥ 2 × max(sender.timeout()) 권장.
 
+### 알려진 race: PermanentFailure + LOST_LOCK 사이클
+
+```
+T+0    워커A  락 획득
+T+1    워커A  sender.send() → PermanentSenderFailureException
+T+5분  GC pause → reaper 가 PENDING 으로 회수 (attemptCount 그대로)
+T+5.1  워커B 락 획득 → sender.send() → 또 PermanentSenderFailureException
+T+5.2  워커B finalizePermanentFailure CAS → DEAD_LETTER (attemptCount + 1)
+T+5.5  워커A 깨어남 → finalizePermanentFailure CAS → lockedBy 불일치 → LOST_LOCK
+```
+
+이 시나리오의 위험: 워커A가 lockTtl 안에 finalize 도달 못 하면 PermanentFailure 가 attemptCount 증가 없이 lockTtl 간격으로 무한 시도될 수 있음 (워커B/C/...). 단 PermanentFailure 는 보통 즉시 throw(외부 시스템 4xx)이므로 sender.timeout 안에 끝남 → lockTtl(=300s) ≥ 2 × sender.timeout(=30s) 인 한 발생 빈도 매우 낮음.
+
+운영 가이드:
+- `lockTtl ≥ 2 × max(sender.timeout())` 강제
+- DEAD_LETTER 카운트 메트릭 모니터링 (이상 증가 시 외부 시스템 영구 실패 신호)
+- 본 race 가 발견되면 외부 시스템 응답 시간 검토 → sender 구현체에서 더 명시적 timeout 적용
+
 ## 6. 운영 환경 전환 경로
 
 ### Kafka/SQS 도입

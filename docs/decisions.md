@@ -96,9 +96,18 @@
 
 ### 2-10. 운영 튜닝 가이드 (M16)
 
-- **lockTtl ≥ 2 × max(sender.timeout())**: 외부 호출이 lockTtl을 넘으면 H4 race 빈도 증가 → 중복 발송. NotificationSender.timeout() 인터페이스 default로 명시.
+- **lockTtl ≥ 2 × max(sender.timeout())**: 외부 호출이 lockTtl을 넘으면 race 빈도 증가 → 중복 발송 또는 PermanentFailure 무한 시도 사이클(M19에서 명시). NotificationSender.timeout() 인터페이스 default로 가이드 노출.
 - **batchSize ≈ poolSize**: 현재 batchSize=20, maxPool=8 → 큐 자주 차서 CallerRunsPolicy로 폴링이 직접 실행. 운영에서 ratio 1:1 ~ 2:1 권장.
 - **`NotificationType` enum 유지 사유**: 명세상 4개 한정(`ENROLLMENT_COMPLETED`, `PAYMENT_CONFIRMED`, `CLASS_D1`, `CANCELLATION`)이라 enum이 명확. 동적 추가가 필요해지면 string + 별도 등록 테이블로 전환.
+
+### 2-11. 알려진 race 시나리오와 대응 (M19)
+
+architecture.md 의 "알려진 race" 섹션 참조. 두 가지가 알려진 race:
+
+1. **sender 후 lockTtl 만료**: GC pause / DB 락 wait 으로 워커가 finalize 까지 lockTtl 을 넘김 → reaper 회수 → 다른 워커가 같은 알림 다시 발송. at-least-once 의 본질적 비용. Sender 어댑터의 멱등성으로 외부 시스템 측 보강 필요.
+2. **PermanentFailure + LOST_LOCK 사이클**: PermanentFailure 가 lockTtl 안에 finalize 도달 못 하면 attemptCount 증가 없이 무한 시도 가능. 단 PermanentFailure 는 즉시 throw 라 sender.timeout 안에 끝나고 lockTtl ≥ 2×timeout 정책 하에 거의 발생 안 함.
+
+운영 모니터링: DEAD_LETTER 카운트 + LOST_LOCK 로그 발생 빈도 + 외부 시스템 timeout 분포.
 
 ## 3. 평가자에게 — 검토 시 주목해주실 만한 곳
 
