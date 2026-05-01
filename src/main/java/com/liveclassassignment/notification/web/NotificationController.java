@@ -17,6 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -62,5 +63,13 @@ public class NotificationController {
     ) {
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
         return PagedResponse.from(queryService.listForRecipient(callerId, read, pageable));
+    }
+
+    @PatchMapping("/{id}/read")
+    public NotificationResponse markRead(
+        @PathVariable Long id,
+        @RequestHeader("X-User-Id") Long callerId
+    ) {
+        return commandService.markAsRead(id, callerId);
     }
 }

@@ -1,0 +1,114 @@
+package com.liveclassassignment.notification.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.liveclassassignment.notification.domain.Notification;
+import com.liveclassassignment.notification.domain.NotificationChannel;
+import com.liveclassassignment.notification.domain.NotificationRepository;
+import com.liveclassassignment.notification.domain.NotificationStatus;
+import com.liveclassassignment.notification.domain.NotificationType;
+import java.time.LocalDateTime;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.web.servlet.MockMvc;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class OptionalEndpointsTest {
+
+    @Autowired MockMvc mockMvc;
+    @Autowired NotificationRepository repository;
+
+    @AfterEach
+    void cleanup() {
+        repository.deleteAll();
+    }
+
+    private Notification persistInApp(Long recipientId, String dedupKey) {
+        Notification n = Notification.newPending(
+            recipientId, NotificationType.ENROLLMENT_COMPLETED, NotificationChannel.IN_APP,
+            null, null, dedupKey, null, 5, null, LocalDateTime.now()
+        );
+        return repository.saveAndFlush(n);
+    }
+
+    private Notification persistDeadLetter(Long recipientId, String dedupKey) {
+        Notification n = persistInApp(recipientId, dedupKey);
+        // 5번 실패 시뮬레이션
+        for (int i = 0; i < 5; i++) {
+            n.markProcessing("w", LocalDateTime.now().plusMinutes(5));
+            n.markFailed("permanent error", LocalDateTime.now().plusMinutes(1));
+        }
+        return repository.saveAndFlush(n);
+    }
+
+    @Test
+    @DisplayName("PATCH /{id}/read — 첫 호출 시 readAt 설정, 이후 호출은 멱등")
+    void mark_read_idempotent() throws Exception {
+        Notification n = persistInApp(42L, "k-read");
+
+        mockMvc.perform(patch("/api/v1/notifications/{id}/read", n.getId())
+                .header("X-User-Id", "42"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(n.getId()))
+            .andExpect(jsonPath("$.readAt").exists());
+
+        Notification afterFirst = repository.findById(n.getId()).orElseThrow();
+        LocalDateTime firstReadAt = afterFirst.getReadAt();
+        assertThat(firstReadAt).isNotNull();
+
+        // 두 번째 호출 — 200 + readAt 변경 없음 (멱등)
+        mockMvc.perform(patch("/api/v1/notifications/{id}/read", n.getId())
+                .header("X-User-Id", "42"))
+            .andExpect(status().isOk());
+
+        Notification afterSecond = repository.findById(n.getId()).orElseThrow();
+        assertThat(afterSecond.getReadAt()).isEqualTo(firstReadAt);
+    }
+
+    @Test
+    @DisplayName("PATCH /{id}/read — 다른 사용자 호출 시 404")
+    void mark_read_others_404() throws Exception {
+        Notification n = persistInApp(42L, "k-read-2");
+
+        mockMvc.perform(patch("/api/v1/notifications/{id}/read", n.getId())
+                .header("X-User-Id", "999"))
+            .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("POST /admin/{id}/retry — DEAD_LETTER → PENDING + attemptCount 0")
+    void admin_retry_resets_count() throws Exception {
+        Notification dead = persistDeadLetter(42L, "k-dead");
+        assertThat(dead.getStatus()).isEqualTo(NotificationStatus.DEAD_LETTER);
+
+        mockMvc.perform(post("/api/v1/admin/notifications/{id}/retry", dead.getId()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("PENDING"))
+            .andExpect(jsonPath("$.attemptCount").value(0));
+
+        Notification reloaded = repository.findById(dead.getId()).orElseThrow();
+        assertThat(reloaded.getStatus()).isEqualTo(NotificationStatus.PENDING);
+        assertThat(reloaded.getAttemptCount()).isZero();
+        // lastError 는 보존 (직전 실패 사유 추적용)
+        assertThat(reloaded.getLastError()).isEqualTo("permanent error");
+    }
+
+    @Test
+    @DisplayName("POST /admin/{id}/retry — PENDING 상태에는 거부 (409 Conflict)")
+    void admin_retry_rejects_non_dead_letter() throws Exception {
+        Notification pending = persistInApp(42L, "k-pending");
+
+        mockMvc.perform(post("/api/v1/admin/notifications/{id}/retry", pending.getId()))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("INVALID_STATE"));
+    }
+}

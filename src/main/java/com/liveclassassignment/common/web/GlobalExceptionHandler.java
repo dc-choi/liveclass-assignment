@@ -53,6 +53,12 @@ public class GlobalExceptionHandler {
             .body(ApiErrorResponse.of(400, "ILLEGAL_ARGUMENT", e.getMessage()));
     }
 
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<ApiErrorResponse> illegalState(IllegalStateException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+            .body(ApiErrorResponse.of(409, "INVALID_STATE", e.getMessage()));
+    }
+
     @ExceptionHandler(NotificationNotFoundException.class)
     public ResponseEntity<ApiErrorResponse> notFound(NotificationNotFoundException e) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
