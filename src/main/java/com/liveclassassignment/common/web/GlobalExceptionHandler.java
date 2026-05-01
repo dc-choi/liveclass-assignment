@@ -1,0 +1,60 @@
+package com.liveclassassignment.common.web;
+
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ApiErrorResponse> validation(MethodArgumentNotValidException e) {
+        List<ApiErrorResponse.FieldError> fields = e.getBindingResult().getFieldErrors().stream()
+            .map(fe -> new ApiErrorResponse.FieldError(fe.getField(), fe.getDefaultMessage()))
+            .toList();
+        return ResponseEntity.badRequest()
+            .body(ApiErrorResponse.of(400, "VALIDATION_FAILED", "request validation failed", fields));
+    }
+
+    @ExceptionHandler(MissingRequestHeaderException.class)
+    public ResponseEntity<ApiErrorResponse> missingHeader(MissingRequestHeaderException e) {
+        return ResponseEntity.badRequest()
+            .body(ApiErrorResponse.of(400, "MISSING_HEADER", "missing required header: " + e.getHeaderName()));
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiErrorResponse> typeMismatch(MethodArgumentTypeMismatchException e) {
+        return ResponseEntity.badRequest()
+            .body(ApiErrorResponse.of(400, "TYPE_MISMATCH",
+                "invalid value for parameter '" + e.getName() + "'"));
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiErrorResponse> notReadable(HttpMessageNotReadableException e) {
+        return ResponseEntity.badRequest()
+            .body(ApiErrorResponse.of(400, "MALFORMED_BODY", "request body is malformed"));
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ApiErrorResponse> illegalArgument(IllegalArgumentException e) {
+        return ResponseEntity.badRequest()
+            .body(ApiErrorResponse.of(400, "ILLEGAL_ARGUMENT", e.getMessage()));
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiErrorResponse> unexpected(Exception e) {
+        log.error("unexpected error", e);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+            .body(ApiErrorResponse.of(500, "INTERNAL_ERROR", "unexpected error"));
+    }
+}
