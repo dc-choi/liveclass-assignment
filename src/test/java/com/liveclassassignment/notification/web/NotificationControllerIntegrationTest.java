@@ -127,6 +127,19 @@ class NotificationControllerIntegrationTest {
     }
 
     @Test
+    @DisplayName("X-User-Id 헤더 비숫자 — 400 TYPE_MISMATCH")
+    void non_numeric_header_returns_400() throws Exception {
+        mockMvc.perform(put("/api/v1/notifications/{key}", "k-bad-header")
+                .header("X-User-Id", "not-a-number")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    { "recipientId": 42, "type": "ENROLLMENT_COMPLETED", "channel": "EMAIL" }
+                    """))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("TYPE_MISMATCH"));
+    }
+
+    @Test
     @DisplayName("필수 필드 누락 — 400 + fieldErrors")
     void validation_failure_returns_400() throws Exception {
         mockMvc.perform(put("/api/v1/notifications/{key}", "k-3")

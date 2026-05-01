@@ -1,0 +1,12 @@
+# 로컬 개발 전용 프로파일.
+# ./gradlew bootRun --args='--spring.profiles.active=dev'
+spring:
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+logging:
+  level:
+    com.liveclassassignment: DEBUG
+    org.hibernate.SQL: DEBUG
