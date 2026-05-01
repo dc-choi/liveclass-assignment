@@ -103,6 +103,14 @@
 - **`finalizeSuccess` 의 last_error NULL 청소 정책**: SENT 종결 후 last_error 는 정보 가치 낮다는 판단. 운영자가 발송 이력을 추적해야 하면 attemptCount + sentAt 으로 추정하거나, 별도 notification_history 테이블 도입 필요. 현 정책은 SENT row 의 단순화 우선.
 - **dev profile 운영 활성 위험 차단**: `application-dev.yaml` 의 `org.hibernate.orm.jdbc.bind: TRACE` 는 SQL 파라미터 값(사용자 ID, payload 등 PII 포함 가능)을 로그에 노출한다. 운영 배포 시 active profile 검증 자동화 필요 — 예: 컨테이너 시작 스크립트에서 `SPRING_PROFILES_ACTIVE` 검사, actuator `/env` 엔드포인트로 활성 profile 확인. dev profile 이 운영 빌드에 포함된 채 잘못 활성화되는 것을 막는다.
 - **L4 JPQL enum 파라미터 바인딩 미적용 사유**: 4차 리뷰에서 enum FQN 방식이 verbose 하다는 지적이 있었으나, 변경 범위(7개 CAS 호출자 시그니처 일괄 변경) 대비 효과(SQL 가독성만, 성능/정확성 영향 0)가 미미. enum FQN 방식이 명시성 측면에서 오히려 우월하다는 판단으로 의도적 유지.
+- **DB 스키마 마이그레이션 (M27)**: 본 과제는 H2 인메모리 + `ddl-auto: create-drop` 으로 매 실행마다 스키마 재생성. 운영 도입 시 다음 정책 권장:
+  - 운영 application 은 `ddl-auto: validate` 로 변경 (스키마 자동 변경 차단)
+  - Flyway 또는 Liquibase 도입 후 첫 마이그레이션 시점에 본 코드의 entity DDL 을 baseline 으로 추출 (`./gradlew bootRun` 으로 H2 에 띄운 후 CREATE TABLE 문 export)
+  - 이후 entity 변경은 마이그레이션 스크립트 + Java entity 수정 양쪽 동시 PR 로 관리
+- **운영 인덱스 보강 가이드 (M27)**: 본 코드는 `(status, next_attempt_at)` / `(recipient_id, created_at)` / `(status, locked_until)` / `dedup_key UNIQUE` 4개 인덱스. 운영 데이터 규모가 커질 경우 추가 권장:
+  - `(recipient_id, read_at, created_at)`: 사용자 알림 목록 + read 필터 조회 (`findByRecipientIdAndReadAtIsNull`) 효율 — 안 읽은 알림 수가 많은 사용자 대응
+  - SENT/DEAD_LETTER archive 테이블 분리 (운영 데이터 90일 이상 누적 시): outbox 테이블 슬림화
+- **운영 보안 헤더 가이드 (M27)**: Spring Boot 기본 응답에 `Server: ...` 헤더 노출 가능 → 벤더 정보 누출. 운영 도입 시 `server.server-header=` (빈 값) 또는 nginx/reverse proxy 단에서 server 헤더 제거 권장. Spring Security 도입 시 추가로 X-Frame-Options / X-Content-Type-Options / CSP 등 보안 헤더 자동 적용.
 
 ### 2-11. 알려진 race 시나리오와 대응 (M19)
 
@@ -144,6 +152,7 @@ architecture.md 의 "알려진 race" 섹션 참조. 두 가지가 알려진 race
 - **manualRetry 동시 호출 안전성 (M22)**: markAsRead 와 동일 패턴이 admin retry 에도 필요. 운영자 두 명이 동시에 같은 DEAD_LETTER 알림에 retry 호출 → @Version 충돌 → 500 결함. CAS UPDATE(`retryFromDeadLetterCas`)로 회피 — 5 스레드 동시 retry 시 restoreCount 정확히 1, 모두 200 응답. PENDING 멱등 + SENT 거부 정책 명문화.
 - **3차 정밀 리뷰 — 본인 추가 요청, 본인 채택**: 본인이 "추가적으로 더 리뷰를 해보자"고 재요청. 약 12개 항목 발견(대부분 작은 일관성/문서) → "전부 다 수정하자" 결정 → 3개 마일스톤(M21~M23) 분할 진행 승인. 코드 수렴 패턴 (1차 46 → 2차 16 → 3차 12) — 코드 안정 단계 진입.
 - **4차 정밀 리뷰 — 안정 단계 검증**: 본인이 또 "추가적으로 더 리뷰" 요청. 발견 항목 6개로 추가 수렴(1차 46 → 2차 16 → 3차 12 → 4차 6). dedupKey 길이 입력 검증, manualRetry 메시지 일반화(status 누출 방지), hikari pool 명시, datasource URL 환경변수화, instanceof pattern matching 등 작은 정리. L4(JPQL enum 파라미터화)는 변경 범위 vs 효과 트레이드오프로 의도적 유지 — 명시성 우선 결정.
+- **5차 정밀 리뷰 — 운영 정확성 + 가이드**: 본인 재요청. 발견 7개 (1차 46 → 2차 16 → 3차 12 → 4차 6 → 5차 7). 핵심: 페이징 sort 안정성(같은 createdAt 페이지 누락/중복 가능 → id secondary key 추가), main yaml DEBUG 로깅 분리, register 진입점 dedupKey 길이 사전 검증. 나머지(ddl-auto, 인덱스, Server 헤더, SRP 분리)는 운영 가이드 명문화 또는 의도적 유지로 결정.
 - **AI 활용 범위 표기 정정 — 본인 지적**: README 초안이 사실관계를 일반화해 작성됐을 때 본인이 즉시 정정 요구하여 정확한 표기로 재작성. "설계는 내가 승인한 거니깐 내가 한 거지" 시각을 명문화.
 
 정확한 카운트는 `git log --oneline | wc -l` 와 `./gradlew test` 결과 참조 (마일스톤마다 갱신). **본인이 검토하지 않은 변경은 없으며, 모든 설계 결정과 코드 라인이 본인 승인을 거친 결과물**.

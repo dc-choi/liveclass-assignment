@@ -176,7 +176,7 @@ ERD: [docs/erd.md](docs/erd.md).
 ./gradlew test
 ```
 
-총 **88개 테스트** — 전부 통과 상태로 제출:
+총 **89개 테스트** — 전부 통과 상태로 제출:
 
 | 카테고리 | 개수 | 핵심 검증 |
 |---|---|---|
@@ -191,7 +191,7 @@ ERD: [docs/erd.md](docs/erd.md).
 | WorkerIdentity | 4 | host:pid#uuid 형식 (이전 결함 회귀 가드) |
 | 폴링 워커 | 3 | 자동 SENT 전이, scheduled_at 게이트 |
 | Reaper | 3 | 만료 락 회수 |
-| Web 컨트롤러 | 18 | 등록/조회/페이징/필터/검증/헤더 변환 실패 |
+| Web 컨트롤러 | 19 | 등록/조회/페이징/필터/검증/헤더 변환 실패, **페이징 sort 안정성** |
 | 선택 엔드포인트 | 5 | 읽음, **admin retry audit** (멱등 PENDING + SENT 거부) |
 | **markAsRead 동시성** | 2 | **100 스레드 동시 read → OptimisticLock 0회**, 다른 사용자 거부 |
 | **manualRetry 동시성** | 3 | **5 스레드 동시 retry → restoreCount 정확히 1**, PENDING 멱등, SENT 거부 |
@@ -208,6 +208,9 @@ ERD: [docs/erd.md](docs/erd.md).
 - **NotificationType**: enum 4종 한정 (명세 기준). 운영에서 동적 타입 추가가 필요하면 string + 별도 등록 테이블로 전환.
 - **markAsRead audit 미보강**: 누가 언제 read 처리했는지 기록 안 함 (`readAt` 만). 다중 기기 시나리오에서 마지막 기기 정보가 필요하면 별도 audit 컬럼 추가.
 - **다중 인스턴스 진짜 통합 테스트**: JVM 단일 컨텍스트에서 워커 풀로 시뮬레이션. 실제 컨테이너 2대 이상 띄운 검증은 본 과제 범위 외.
+- **NotificationCommandService 단일 클래스**: register / markAsRead / manualRetry 세 책임을 한 클래스에 둠. 본 과제 규모에서는 단일 클래스가 더 명확. 운영 코드 규모가 커지면 RegisterService / ReadService / AdminRetryService 로 분리 권장.
+- **운영 DB 마이그레이션**: `ddl-auto: create-drop` 은 H2 인메모리 전용. 운영 도입 시 `validate` + Flyway/Liquibase 도구 도입 필요 (decisions.md 참조).
+- **운영 인덱스 / 보안 헤더**: 데이터 규모 / 보안 강화 시 `(recipient_id, read_at, created_at)` 인덱스 추가, `server.server-header=` 비활성화 권장 (decisions.md 참조).
 
 ## AI 활용 범위
 
