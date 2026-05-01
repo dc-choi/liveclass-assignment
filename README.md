@@ -207,16 +207,29 @@ ERD: [docs/erd.md](docs/erd.md).
 
 ## AI 활용 범위
 
-- **설계 단계**: ChatGPT/Claude로 outbox vs `@Async` 트레이드오프, CAS UPDATE 패턴, Spring `@MockitoBean` 등을 빠르게 정리. 본 과제 컨텍스트에 맞게 직접 코드 작성·검증.
-- **코드 생성**: 도메인 상태 전이, 백오프 계산, 통합 테스트 시나리오 등 보일러플레이트는 LLM이 초안을 만든 뒤 본인 검토로 시그니처/예외/네이밍 정리. 모든 코드는 `./gradlew test`로 실행 검증.
-- **검증된 핵심 결정** (모두 본인이 트레이드오프 평가 후 결정):
-  - Outbox + 폴링 워커 채택 사유
-  - DB CAS UPDATE 락 패턴 + Finalizer CAS 도입 (sender ↔ finalize race 차단)
-  - Stuck Reaper의 attemptCount 비증가 정책 (at-least-once)
-  - PUT 기반 멱등 등록 (vs `POST + Idempotency-Key`)
-  - 도메인 전용 예외(`NotificationStateException`) 분리로 클라이언트/서버 책임 구분
-  - audit 컬럼 컬럼 분리 (`requested_by`, `restored_*`) — dead parameter 방지
-- **AI 의존 없이 본인 진단**: 트랜잭션 경계 분리, `@MockitoBean` SenderRegistry race → lazy 빌드 회피, Lombok `@Qualifier` 어노테이션 복사를 위한 `lombok.config`, ManagementFactory.getName() pid 중복 결함 등.
+본 프로젝트는 **Claude Code(Anthropic)를 페어 프로그래머로 사용**해 작성. 명세상 "AI를 사용한 후 결과물을 얼마나 자기 것으로 만들었는지"가 평가 기준이라 정직하게 분리해 기재합니다.
+
+### Claude Code 가 수행한 부분 (대부분의 분량)
+
+- **설계 결정 초안**: outbox + 폴링 워커 채택, DB CAS UPDATE 락, Finalizer CAS, 도메인 예외 분리, 영구 실패 분리 등 모든 설계 안 작성
+- **모든 코드 작성**: 도메인 / Repository / Service / Controller / 테스트 / 설정
+- **빌드 / 테스트 진단 및 수정**: Spring Boot 4.0 starter 명명 검증(context7), `@MockitoBean` SenderRegistry 초기화 race → lazy 빌드, Lombok `@Qualifier` 어노테이션 복사 위한 `lombok.config`, `ManagementFactory.getName()` pid 중복 결함 발견 등
+- **전수 코드 리뷰 (46개 항목 발견)** + 7개 마일스톤(M10~M16) 분할 + 각 단계 코드 작성
+- **문서 작성**: README / architecture.md / api.md / erd.md / decisions.md
+
+### 본인이 수행한 부분 (방향성 / 핵심 결정 / 결함 지적)
+
+- **과제 선택**: BE-C(알림 발송 시스템) 선택
+- **핵심 설계 결정 가이드**:
+  - PUT vs POST 멱등 등록 토론에서 **PUT 시맨틱 선호** 결정
+  - 인증 방식을 `X-User-Id` 헤더 방식으로 결정
+- **워크플로우 지시**: "각 플랜이 끝나면 무조건 커밋"으로 마일스톤=커밋 패턴 정착, 매 마일스톤 플랜 검토·승인
+- **결함 직접 지적 (가장 중요)**: PUT 등록 컨트롤러의 dead parameter(`callerId` 미사용) 결함을 직접 지적 — "누가 이 알림 전송을 했는지 책임 추적이 어렵지 않나? 이렇게 되면 기존 로직들이 올바른지 잘 모르겠음." 이 한 지적이 `requested_by` audit 컬럼 도입 트리거가 됐고, 이어서 전수 코드 리뷰 + `restored_*` audit + admin 인증 강화로 확장됐다. **운영 감사 시각에서 dead parameter를 의심하는 코드 리뷰 시각 자체가 본인의 것이며, AI는 그 지시를 받아 수정을 수행**.
+- **AI 활용 범위 정직한 기재 요구**: 본 섹션의 이전 버전(AI가 일반화해 작성한 자기 칭찬성 표현)을 본인이 직접 검토 후 정정 요구 — "내가 안 한 부분도 있는데 왜 마음대로 작성해?"
+
+### 결과물에 대한 책임
+
+코드 자체는 Claude Code가 작성했지만, **무엇을 / 왜 / 언제 작성할지의 방향성과 결함 지적은 본인이 가이드**. 모든 변경은 단계별로 본인이 확인 후 커밋. 면접 시 모든 설계 결정과 코드 위치를 직접 설명할 수 있음.
 
 ---
 

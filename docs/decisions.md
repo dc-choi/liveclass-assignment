@@ -120,8 +120,11 @@
 
 ### 결함 발견 → 수정 흐름 사례
 
-- **PUT 등록 dead parameter 지적** → `requested_by` 컬럼 추가, Notification 생성에 강제 ([M11 커밋](../README.md))
-- **운영 안전성 전수 코드 리뷰** → 46개 항목 발견 → 7개 마일스톤(M10~M16)으로 분할 처리, 각 마일스톤 단일 커밋 + 전 테스트 게이트
-- **CAS finalize race 발견** → finalizer 재구성 + `LOST_LOCK` enum + 6개 통합 테스트 추가
+본 섹션은 누가(본인 vs AI) 무엇을 했는지 정직하게 분리한다. 코드 작성은 대부분 Claude Code가 수행했고, 결함 발견·방향성·승인은 본인이 가이드.
 
-이 흐름이 있어 단순 첫 구현 대비 운영 안전성 / 책임 추적 / 테스트 신뢰성이 모두 올라간 상태로 제출됨. 81개 테스트 모두 통과.
+- **PUT 등록 dead parameter — 본인 지적**: PUT 컨트롤러가 `X-User-Id` 헤더를 받기만 하고 도메인 로직에 사용하지 않는 결함을 본인이 코드 리뷰 중 지적. "누가 알림을 트리거했는지 책임 추적이 어렵지 않나"라는 운영 감사 시각이 출발점. AI(Claude Code)가 이 지시를 받아 `requested_by` audit 컬럼 추가와 전 테스트 회귀 가드를 수행.
+- **운영 안전성 전수 코드 리뷰 — 본인 요청, AI 분석**: 본인이 "프로젝트 문제점 전부 분석해. 토큰 무제한"이라 지시 → AI가 모든 핵심 파일 재읽기 후 46개 항목 발견 + 영향도 분류. 본인이 그 결과를 검토 후 "전부 다 고치자"고 결정 → 7개 마일스톤(M10~M16) 분할 진행.
+- **CAS finalize race / WorkerIdentity pid 중복 / Lost-Lock 시나리오 — AI 발견**: 코드 리뷰 과정에서 AI가 발견한 항목들. 본인 승인 후 M12에서 `markSentCas`/`markFailedRetryingCas`/`markDeadLetterCas` Repository CAS UPDATE + `DispatchResult.LOST_LOCK` 도입.
+- **마일스톤=커밋 워크플로우 — 본인 정착**: "각 플랜이 끝나면 무조건 커밋"이라는 본인의 요구로, 모든 마일스톤이 단일 커밋 + 0 failures 게이트를 통과하는 패턴 정착.
+
+총 81개 테스트, 20개 커밋. **본인이 검토하지 않은 변경은 없으며, AI가 작성한 사실관계에 대한 본인의 정정 요구도 반영됨** (예: README의 "AI 활용 범위" 섹션 정정).
