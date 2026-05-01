@@ -151,7 +151,9 @@ curl -i -X PATCH 'http://localhost:8080/api/v1/notifications/5/read' \
   -H 'X-User-Id: 42'
 ```
 
-첫 호출 시 `readAt` 기록. 이후 호출은 200 + 기존 `readAt` 유지 (멀티 디바이스 동시 read 안전).
+첫 호출 시 `readAt` 기록. 이후 호출은 200 + 기존 `readAt` 유지.
+
+**멀티 디바이스 동시 read 안전성**: CAS UPDATE(`WHERE id=? AND recipient_id=? AND read_at IS NULL`)로 처리. 100개 동시 요청에서도 한 트랜잭션만 영향 1, 나머지는 영향 0 — 모두 200 응답. dirty checking + @Version 방식의 OptimisticLockException(500) 결함을 회피한 설계.
 
 ## 5. DEAD_LETTER 수동 재시도 (어드민)
 

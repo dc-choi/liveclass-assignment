@@ -176,7 +176,7 @@ ERD: [docs/erd.md](docs/erd.md).
 ./gradlew test
 ```
 
-총 **81개 테스트** — 전부 통과 상태로 제출:
+총 **83개 테스트** — 전부 통과 상태로 제출:
 
 | 카테고리 | 개수 | 핵심 검증 |
 |---|---|---|
@@ -193,17 +193,20 @@ ERD: [docs/erd.md](docs/erd.md).
 | Reaper | 3 | 만료 락 회수 |
 | Web 컨트롤러 | 18 | 등록/조회/페이징/필터/검증/헤더 변환 실패 |
 | 선택 엔드포인트 | 4 | 읽음, **admin retry audit** |
+| **markAsRead 동시성** | 2 | **100 스레드 동시 read → OptimisticLock 0회**, 다른 사용자 거부 |
 | **종합 시나리오** | 4 | 자동 처리, 워커 사망 복구, 동시 등록 1번만 발송, **DEAD_LETTER 부활 → SENT** |
 
 ## 미구현 / 제약사항
 
 - **알림 템플릿 관리** (선택): `payload`/`renderedSubject`/`renderedBody` 컬럼만 보존. 템플릿 도입 시 별도 테이블 + Renderer 추가.
 - **분산 락 (Redis)**: DB CAS로 충분. 도입 시 `LockProvider` 인터페이스만 추가.
-- **메트릭/모니터링**: DEAD_LETTER 카운트, 발송 지연, 워커 큐 깊이 등 — Spring Boot Actuator + Micrometer로 손쉽게 추가 가능. 본 과제 범위 외.
+- **메트릭/모니터링**: DEAD_LETTER 카운트, LOST_LOCK 빈도, 발송 지연, 워커 큐 깊이 등 — Spring Boot Actuator + Micrometer로 추가 가능. 본 과제 범위 외.
 - **어드민 인증/RBAC**: `X-Admin-Id` 헤더 수신만 강제. 권한 검증은 별도 게이트웨이/네트워크 격리/M2M 토큰 도입 필요.
 - **이메일 실제 발송**: Mock(로그). `EmailSender` 구현체 교체로 SMTP/SES 도입.
 - **DB**: H2 인메모리만. 운영은 MySQL/PostgreSQL — 본 코드의 SQL은 표준 호환.
 - **NotificationType**: enum 4종 한정 (명세 기준). 운영에서 동적 타입 추가가 필요하면 string + 별도 등록 테이블로 전환.
+- **markAsRead audit 미보강**: 누가 언제 read 처리했는지 기록 안 함 (`readAt` 만). 다중 기기 시나리오에서 마지막 기기 정보가 필요하면 별도 audit 컬럼 추가.
+- **다중 인스턴스 진짜 통합 테스트**: JVM 단일 컨텍스트에서 워커 풀로 시뮬레이션. 실제 컨테이너 2대 이상 띄운 검증은 본 과제 범위 외.
 
 ## AI 활용 범위
 
@@ -265,9 +268,10 @@ ERD: [docs/erd.md](docs/erd.md).
 
 ## 추가 문서
 
-- [docs/plan.md](docs/plan.md) — M1~M9 (1차 구현) + M10~M16 (코드 리뷰 반영) 전체 설계/마일스톤
-- [docs/architecture.md](docs/architecture.md) — 비동기 처리 시퀀스, 재시도/CAS 정책, 트랜잭션 경계
+- [docs/architecture.md](docs/architecture.md) — 비동기 처리 시퀀스, 재시도/CAS 정책, 트랜잭션 경계, **알려진 race 시나리오**
 - [docs/api.md](docs/api.md) — 모든 엔드포인트 샘플 요청/응답
 - [docs/erd.md](docs/erd.md) — 스키마 + 인덱스 + audit 컬럼 의도
-- [docs/decisions.md](docs/decisions.md) — 요구사항 해석 + 개선 의견 + 평가자 가이드
+- [docs/decisions.md](docs/decisions.md) — 요구사항 해석 + 개선 의견 + 평가자 가이드 + race 시나리오 대응
 - [docs/assignment.md](docs/assignment.md) — 채용 과제 원본 명세 (참조용)
+
+마일스톤 흐름과 결함 발견 → 수정 추적은 `git log` 와 [docs/decisions.md](docs/decisions.md) 의 "평가자에게" 섹션에서 확인 가능.
