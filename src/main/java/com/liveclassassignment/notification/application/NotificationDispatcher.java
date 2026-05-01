@@ -52,9 +52,14 @@ public class NotificationDispatcher {
         // 락 획득과 findById 사이에 row 가 삭제되는 경로는 운영에 없다 (테스트의
         // deleteAll 외엔 알림 삭제 path 가 없음). 만에 하나 발생해도 락은 다른
         // 트랜잭션으로 commit 된 상태라 자가 release 안 되지만, lockTtl 만료 후
-        // reaper 가 회수해 정합성 복구. 따라서 IllegalStateException 으로 명시.
-        Notification locked = repository.findById(notificationId)
-            .orElseThrow(() -> new IllegalStateException("locked notification not found: " + notificationId));
+        // reaper 가 회수해 정합성 복구. dispatch 메서드는 throw 하지 않는다는
+        // 약속을 지키기 위해 LOST_LOCK 으로 변환 — 워커 루프가 다음 알림 진행 가능.
+        Notification locked = repository.findById(notificationId).orElse(null);
+        if (locked == null) {
+            log.warn("locked notification disappeared: id={} (worker {}). lockTtl 만료 후 reaper 회수.",
+                notificationId, workerId);
+            return DispatchResult.LOST_LOCK;
+        }
 
         Throwable failure = null;
         try {

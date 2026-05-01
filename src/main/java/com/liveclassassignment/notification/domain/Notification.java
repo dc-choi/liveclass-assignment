@@ -197,6 +197,9 @@ public class Notification {
         if (status != NotificationStatus.PROCESSING) {
             throw new NotificationStateException("cannot mark SENT from " + status);
         }
+        if (now == null) {
+            throw new IllegalArgumentException("now required");
+        }
         this.status = NotificationStatus.SENT;
         this.sentAt = now;
         this.lockedBy = null;
@@ -223,6 +226,14 @@ public class Notification {
         }
     }
 
+    /**
+     * 읽음 처리 — in-memory 검증 용도.
+     *
+     * production 흐름은 NotificationCommandService.markAsRead 가 Repository 의 CAS
+     * UPDATE(markReadIfUnread) 를 직접 호출해 동시 read 시 OptimisticLockException
+     * 을 회피한다. 따라서 본 도메인 메서드는 production path 에선 호출되지 않는다.
+     * 단위 테스트(readIdempotent) 와 향후 hybrid 사용 가능성을 위해 보존.
+     */
     public void markRead(LocalDateTime now) {
         if (this.readAt == null) {
             this.readAt = now;

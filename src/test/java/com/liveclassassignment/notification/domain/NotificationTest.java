@@ -182,6 +182,17 @@ class NotificationTest {
         }
 
         @Test
+        @DisplayName("markSent now null 거부 — 다른 도메인 메서드와 일관된 인자 검증")
+        void markSent_rejects_null_now() {
+            Notification n = newSample();
+            n.markProcessing("worker-1", NOW.plusMinutes(5));
+
+            assertThatThrownBy(() -> n.markSent(null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("now");
+        }
+
+        @Test
         @DisplayName("재시도 중 nextAttemptAt이 null이면 IllegalArgumentException")
         void failedRetryRequiresNextAttempt() {
             Notification n = newSample();

@@ -1,6 +1,7 @@
 package com.liveclassassignment.notification.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.liveclassassignment.notification.domain.Notification;
 import com.liveclassassignment.notification.domain.NotificationChannel;
@@ -88,12 +89,8 @@ class MarkAsReadConcurrencyTest {
         );
         Notification persisted = repository.saveAndFlush(n);
 
-        try {
-            service.markAsRead(persisted.getId(), 999L);
-            assertThat("should have thrown").isNull();
-        } catch (com.liveclassassignment.notification.domain.NotificationNotFoundException expected) {
-            // OK
-        }
+        assertThatThrownBy(() -> service.markAsRead(persisted.getId(), 999L))
+            .isInstanceOf(com.liveclassassignment.notification.domain.NotificationNotFoundException.class);
 
         // CAS 조건에 recipientId 검증이 있어 다른 사용자는 readAt 설정 못 함
         Notification reloaded = repository.findById(persisted.getId()).orElseThrow();
