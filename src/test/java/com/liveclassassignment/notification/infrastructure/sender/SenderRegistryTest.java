@@ -30,12 +30,13 @@ class SenderRegistryTest {
     }
 
     @Test
-    @DisplayName("동일 채널 sender 2개 등록 — IllegalStateException")
+    @DisplayName("동일 채널 sender 2개 등록 — 첫 get() 호출 시 IllegalStateException")
     void duplicate_channel_rejected() {
         NotificationSender a = stub(NotificationChannel.EMAIL);
         NotificationSender b = stub(NotificationChannel.EMAIL);
+        SenderRegistry registry = new SenderRegistry(List.of(a, b));
 
-        assertThatThrownBy(() -> new SenderRegistry(List.of(a, b)))
+        assertThatThrownBy(() -> registry.get(NotificationChannel.EMAIL))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("duplicate");
     }
@@ -43,7 +44,9 @@ class SenderRegistryTest {
     @Test
     @DisplayName("어떤 채널의 sender가 없으면 IllegalStateException")
     void missing_channel_rejected() {
-        assertThatThrownBy(() -> new SenderRegistry(List.of(stub(NotificationChannel.EMAIL))))
+        SenderRegistry registry = new SenderRegistry(List.of(stub(NotificationChannel.EMAIL)));
+
+        assertThatThrownBy(() -> registry.get(NotificationChannel.EMAIL))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("IN_APP");
     }
