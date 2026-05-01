@@ -8,7 +8,6 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,11 +17,19 @@ import org.springframework.transaction.annotation.Transactional;
 public class NotificationCommandService {
 
     private final NotificationRepository repository;
+    private final NotificationProperties properties;
     private final Clock clock;
 
-    @Value("${notification.retry.max-attempts:5}")
-    private int defaultMaxAttempts;
-
+    /**
+     * 멱등 등록.
+     *
+     * 의도적으로 메서드 레벨 @Transactional 을 두지 않는다 — 사전 read 와
+     * saveAndFlush 가 각각 SimpleJpaRepository 의 자동 트랜잭션으로 분리 commit
+     * 되어야, 동시 INSERT race 시 한 트랜잭션이 commit 한 row 를 다른 트랜잭션이
+     * catch 후 재조회로 회수할 수 있다. @Transactional 로 묶으면 catch 시점에도
+     * 같은 트랜잭션이라 race 상대 row 가 안 보여 IllegalStateException 으로
+     * 떨어진다.
+     */
     public RegistrationResult register(String dedupKey, Long requestedBy, RegisterNotificationRequest req) {
         if (dedupKey == null || dedupKey.isBlank()) {
             throw new IllegalArgumentException("dedupKey required");
@@ -73,7 +80,9 @@ public class NotificationCommandService {
 
     private RegistrationResult insertOrLoseRace(String dedupKey, Long requestedBy, RegisterNotificationRequest req) {
         LocalDateTime now = LocalDateTime.now(clock);
-        int maxAttempts = req.maxAttempts() != null ? req.maxAttempts() : defaultMaxAttempts;
+        int maxAttempts = req.maxAttempts() != null
+            ? req.maxAttempts()
+            : properties.retry().maxAttempts();
 
         Notification candidate = Notification.newPending(
             req.recipientId(),

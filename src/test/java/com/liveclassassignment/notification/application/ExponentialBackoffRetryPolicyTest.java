@@ -15,7 +15,7 @@ class ExponentialBackoffRetryPolicyTest {
     private ExponentialBackoffRetryPolicy policy(List<Long> seconds) {
         NotificationProperties props = new NotificationProperties(
             new NotificationProperties.Retry(seconds.size(), seconds),
-            new NotificationProperties.Worker(1000, 20, 300),
+            new NotificationProperties.Worker(false, 1000, 20, 300),
             new NotificationProperties.Reaper(60000)
         );
         return new ExponentialBackoffRetryPolicy(props);

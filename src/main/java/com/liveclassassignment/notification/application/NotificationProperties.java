@@ -25,7 +25,7 @@ public record NotificationProperties(
         }
     }
 
-    public record Worker(long pollIntervalMs, int batchSize, long lockTtlSeconds) {
+    public record Worker(boolean enabled, long pollIntervalMs, int batchSize, long lockTtlSeconds) {
         public Worker {
             if (pollIntervalMs <= 0) throw new IllegalArgumentException("pollIntervalMs must be positive");
             if (batchSize <= 0) throw new IllegalArgumentException("batchSize must be positive");

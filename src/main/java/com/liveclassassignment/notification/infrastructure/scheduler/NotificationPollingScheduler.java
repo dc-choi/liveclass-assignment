@@ -15,7 +15,6 @@ import org.springframework.core.task.TaskExecutor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 @Component
 @RequiredArgsConstructor
@@ -36,10 +35,19 @@ public class NotificationPollingScheduler {
     private final NotificationProperties properties;
     private final Clock clock;
 
+    /**
+     * 폴링은 read-only 단일 쿼리. SimpleJpaRepository 의 자동 read 트랜잭션이
+     * 적용되므로 메서드 레벨 @Transactional 은 필요 없음 (self-invocation 으로
+     * 무력화되던 결함도 동시에 해소). 발송/상태 전이는 워커 스레드의 Dispatcher
+     * 가 별도 트랜잭션으로 처리한다.
+     */
     @Scheduled(fixedDelayString = "${notification.worker.poll-interval-ms:1000}")
     public void poll() {
         LocalDateTime now = LocalDateTime.now(clock);
-        List<Long> candidates = fetchCandidates(now);
+        List<Long> candidates = repository.findDispatchableIds(
+            now,
+            PageRequest.of(0, properties.worker().batchSize())
+        );
 
         if (candidates.isEmpty()) {
             return;
@@ -49,18 +57,6 @@ public class NotificationPollingScheduler {
         for (Long id : candidates) {
             workerPool.execute(() -> safeDispatch(id));
         }
-    }
-
-    /**
-     * 폴링 자체는 짧은 read-only 트랜잭션. 실제 발송/상태 전이는 워커 스레드의
-     * Dispatcher가 별도 트랜잭션으로 처리한다.
-     */
-    @Transactional(readOnly = true)
-    protected List<Long> fetchCandidates(LocalDateTime now) {
-        return repository.findDispatchableIds(
-            now,
-            PageRequest.of(0, properties.worker().batchSize())
-        );
     }
 
     private void safeDispatch(Long id) {
