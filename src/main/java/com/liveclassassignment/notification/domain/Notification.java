@@ -189,7 +189,7 @@ public class Notification {
 
     public void markProcessing(String workerId, LocalDateTime lockedUntil) {
         if (status != NotificationStatus.PENDING) {
-            throw new IllegalStateException("cannot mark PROCESSING from " + status);
+            throw new NotificationStateException("cannot mark PROCESSING from " + status);
         }
         if (workerId == null || workerId.isBlank()) {
             throw new IllegalArgumentException("workerId required");
@@ -204,7 +204,7 @@ public class Notification {
 
     public void markSent(LocalDateTime now) {
         if (status != NotificationStatus.PROCESSING) {
-            throw new IllegalStateException("cannot mark SENT from " + status);
+            throw new NotificationStateException("cannot mark SENT from " + status);
         }
         this.status = NotificationStatus.SENT;
         this.sentAt = now;
@@ -215,7 +215,7 @@ public class Notification {
 
     public void markFailed(String error, LocalDateTime nextAttemptAt) {
         if (status != NotificationStatus.PROCESSING) {
-            throw new IllegalStateException("cannot mark FAILED from " + status);
+            throw new NotificationStateException("cannot mark FAILED from " + status);
         }
         this.attemptCount++;
         this.lastError = truncate(error, 1000);
@@ -249,7 +249,7 @@ public class Notification {
 
     public void resetForManualRetry(LocalDateTime now, Long restoredBy) {
         if (status != NotificationStatus.DEAD_LETTER) {
-            throw new IllegalStateException("manual retry allowed only from DEAD_LETTER, was " + status);
+            throw new NotificationStateException("manual retry allowed only from DEAD_LETTER, was " + status);
         }
         if (restoredBy == null) {
             throw new IllegalArgumentException("restoredBy required");

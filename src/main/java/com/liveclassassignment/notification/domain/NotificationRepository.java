@@ -45,7 +45,8 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
     /**
      * 폴링 후보: PENDING + 시각 도래 + 락 만료(or null).
-     * createdAt 오름차순으로 오래된 알림부터 처리.
+     * nextAttemptAt 오름차순 — 시각 도래 빠른 알림부터 처리.
+     * 인덱스 (status, next_attempt_at) 를 정렬까지 그대로 활용 (ORDER BY 추가 정렬 비용 0).
      */
     @Query("""
         SELECT n.id
@@ -53,9 +54,69 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
         WHERE n.status = com.liveclassassignment.notification.domain.NotificationStatus.PENDING
           AND n.nextAttemptAt <= :now
           AND (n.lockedUntil IS NULL OR n.lockedUntil < :now)
-        ORDER BY n.createdAt ASC
+        ORDER BY n.nextAttemptAt ASC
         """)
     List<Long> findDispatchableIds(@Param("now") LocalDateTime now, Pageable pageable);
+
+    /**
+     * SENT 전이 CAS — 락 보유자가 우리 워커일 때만 commit.
+     * Reaper 가 회수했거나 다른 워커가 가져간 row 에는 영향 0 → 호출자가 LOST_LOCK 처리.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+        UPDATE Notification n
+        SET n.status = com.liveclassassignment.notification.domain.NotificationStatus.SENT,
+            n.sentAt = :now,
+            n.lockedBy = NULL,
+            n.lockedUntil = NULL,
+            n.lastError = NULL
+        WHERE n.id = :id
+          AND n.status = com.liveclassassignment.notification.domain.NotificationStatus.PROCESSING
+          AND n.lockedBy = :workerId
+        """)
+    int markSentCas(@Param("id") Long id,
+                    @Param("workerId") String workerId,
+                    @Param("now") LocalDateTime now);
+
+    /**
+     * 재시도 가능 실패 → PENDING 복귀 CAS. attemptCount + 1, nextAttemptAt 갱신.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+        UPDATE Notification n
+        SET n.status = com.liveclassassignment.notification.domain.NotificationStatus.PENDING,
+            n.attemptCount = n.attemptCount + 1,
+            n.lastError = :error,
+            n.nextAttemptAt = :nextAttemptAt,
+            n.lockedBy = NULL,
+            n.lockedUntil = NULL
+        WHERE n.id = :id
+          AND n.status = com.liveclassassignment.notification.domain.NotificationStatus.PROCESSING
+          AND n.lockedBy = :workerId
+        """)
+    int markFailedRetryingCas(@Param("id") Long id,
+                              @Param("workerId") String workerId,
+                              @Param("error") String error,
+                              @Param("nextAttemptAt") LocalDateTime nextAttemptAt);
+
+    /**
+     * 영구 실패 또는 재시도 한도 초과 → DEAD_LETTER 전이 CAS. attemptCount + 1.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+        UPDATE Notification n
+        SET n.status = com.liveclassassignment.notification.domain.NotificationStatus.DEAD_LETTER,
+            n.attemptCount = n.attemptCount + 1,
+            n.lastError = :error,
+            n.lockedBy = NULL,
+            n.lockedUntil = NULL
+        WHERE n.id = :id
+          AND n.status = com.liveclassassignment.notification.domain.NotificationStatus.PROCESSING
+          AND n.lockedBy = :workerId
+        """)
+    int markDeadLetterCas(@Param("id") Long id,
+                          @Param("workerId") String workerId,
+                          @Param("error") String error);
 
     /**
      * Stuck 회수: PROCESSING 인데 lockedUntil 만료된 row를 PENDING으로 되돌림.

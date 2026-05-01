@@ -3,6 +3,7 @@ package com.liveclassassignment.notification.application;
 import com.liveclassassignment.notification.domain.Notification;
 import com.liveclassassignment.notification.domain.NotificationRepository;
 import com.liveclassassignment.notification.infrastructure.WorkerIdentity;
+import com.liveclassassignment.notification.infrastructure.sender.PermanentSenderFailureException;
 import com.liveclassassignment.notification.infrastructure.sender.SenderRegistry;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -30,11 +31,14 @@ public class NotificationDispatcher {
      *
      * 트랜잭션 경계:
      *   1) 락 획득 — 짧은 트랜잭션 (CAS UPDATE)
-     *   2) Sender.send() — 트랜잭션 외부 (외부 I/O가 트랜잭션을 길게 잡는 것 방지)
-     *   3) 결과 반영 — 짧은 트랜잭션 (markSent / markFailed)
+     *   2) Sender.send() — 트랜잭션 외부 (외부 I/O가 트랜잭션을 길게 잡지 않게)
+     *   3) 결과 반영 — 짧은 트랜잭션, CAS UPDATE (lockedBy 검증 포함)
      *
-     * 결과는 DispatchResult로 반환하며, 어떤 실패든 호출자(워커 루프)는 throw로
-     * 받지 않는다. 워커가 다음 알림으로 넘어갈 수 있어야 하기 때문.
+     * 결과는 DispatchResult 로 반환하며 어떤 실패든 throw 하지 않는다 — 워커 루프가
+     * 다음 알림으로 넘어갈 수 있어야 하기 때문.
+     *
+     * Sender 가 PermanentSenderFailureException 을 던지면 재시도 없이 즉시
+     * DEAD_LETTER 로 전이해 외부 호출 비용 낭비를 막는다.
      */
     public DispatchResult dispatch(Long notificationId) {
         LocalDateTime now = LocalDateTime.now(clock);
@@ -55,14 +59,28 @@ public class NotificationDispatcher {
             failure = t;
         }
 
+        LocalDateTime finalizeAt = LocalDateTime.now(clock);
+
         if (failure == null) {
-            return finalizer.finalizeSuccess(notificationId, LocalDateTime.now(clock));
+            return finalizer.finalizeSuccess(notificationId, workerId, finalizeAt);
         }
 
         String reason = failure.getClass().getSimpleName()
             + (failure.getMessage() != null ? ": " + failure.getMessage() : "");
-        log.warn("notification {} send failed (attempt {} of {}): {}",
-            notificationId, locked.getAttemptCount() + 1, locked.getMaxAttempts(), reason);
-        return finalizer.finalizeFailure(notificationId, reason, LocalDateTime.now(clock));
+
+        if (failure instanceof PermanentSenderFailureException) {
+            log.warn("notification {} permanent failure (worker {}): {}",
+                notificationId, workerId, reason);
+            return finalizer.finalizePermanentFailure(notificationId, workerId, reason);
+        }
+
+        log.warn("notification {} send failed (attempt {} of {}, worker {}): {}",
+            notificationId, locked.getAttemptCount() + 1, locked.getMaxAttempts(),
+            workerId, reason);
+        return finalizer.finalizeFailure(
+            notificationId, workerId, reason,
+            locked.getAttemptCount(), locked.getMaxAttempts(),
+            finalizeAt
+        );
     }
 }

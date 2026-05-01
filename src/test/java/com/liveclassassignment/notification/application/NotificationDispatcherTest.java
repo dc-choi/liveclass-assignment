@@ -10,6 +10,7 @@ import com.liveclassassignment.notification.domain.NotificationRepository;
 import com.liveclassassignment.notification.domain.NotificationStatus;
 import com.liveclassassignment.notification.domain.NotificationType;
 import com.liveclassassignment.notification.infrastructure.sender.EmailSender;
+import com.liveclassassignment.notification.infrastructure.sender.PermanentSenderFailureException;
 import com.liveclassassignment.notification.infrastructure.sender.SenderFailureException;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.AfterEach;
@@ -133,20 +134,38 @@ class NotificationDispatcherTest {
     }
 
     @Test
-    @DisplayName("이미 다른 워커가 락을 가진 알림 — SKIPPED")
-    @Transactional
+    @DisplayName("PermanentSenderFailureException — 재시도 없이 즉시 DEAD_LETTER, attemptCount=1")
+    void permanent_failure_skips_retries() {
+        Notification n = persistPending(5);
+        Mockito.doThrow(new PermanentSenderFailureException("smtp 550 invalid recipient"))
+            .when(emailSender).send(any());
+
+        DispatchResult result = dispatcher.dispatch(n.getId());
+
+        assertThat(result).isEqualTo(DispatchResult.DEAD_LETTERED);
+        Notification reloaded = repository.findById(n.getId()).orElseThrow();
+        assertThat(reloaded.getStatus()).isEqualTo(NotificationStatus.DEAD_LETTER);
+        // 단 한 번만 시도해도 즉시 분리 — 5번 재시도 비용 절약
+        assertThat(reloaded.getAttemptCount()).isEqualTo(1);
+        assertThat(reloaded.getLastError()).contains("invalid recipient");
+        // emailSender.send 는 한 번만 호출
+        Mockito.verify(emailSender, Mockito.times(1)).send(any());
+    }
+
+    @Test
+    @DisplayName("이미 다른 워커가 락을 가진 알림 — SKIPPED (각 단계 별도 트랜잭션)")
     void skipped_when_already_locked() {
         Notification n = persistPending(5);
-        // 다른 워커가 먼저 락 획득
+        // 다른 워커가 먼저 락 획득 — 자체 @Transactional 로 commit 됨
         boolean acquired = locker.tryAcquire(n.getId(), "other-worker",
             LocalDateTime.now().plusMinutes(5), LocalDateTime.now());
         assertThat(acquired).isTrue();
 
-        // 이제 dispatcher가 시도 → 락 획득 실패
+        // 이제 dispatcher 가 시도 → 별도 트랜잭션이라 다른 워커의 락이 보임 → 락 획득 실패
         DispatchResult result = dispatcher.dispatch(n.getId());
 
         assertThat(result).isEqualTo(DispatchResult.SKIPPED);
-        // EmailSender.send는 호출되지 않아야 함
+        // EmailSender.send 는 호출되지 않아야 함
         Mockito.verify(emailSender, Mockito.never()).send(any());
     }
 

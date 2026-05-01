@@ -1,6 +1,7 @@
 package com.liveclassassignment.common.web;
 
 import com.liveclassassignment.notification.application.NotificationNotFoundException;
+import com.liveclassassignment.notification.domain.NotificationStateException;
 import jakarta.validation.ConstraintViolationException;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -59,8 +60,12 @@ public class GlobalExceptionHandler {
             .body(error(400, "ILLEGAL_ARGUMENT", e.getMessage()));
     }
 
-    @ExceptionHandler(IllegalStateException.class)
-    public ResponseEntity<ApiErrorResponse> illegalState(IllegalStateException e) {
+    /**
+     * 도메인 상태 전이 가드 위반 — 클라이언트가 잘못된 상태에 액션을 요청한 경우.
+     * 일반 IllegalStateException 은 catch-all(500) 로 떨어진다.
+     */
+    @ExceptionHandler(NotificationStateException.class)
+    public ResponseEntity<ApiErrorResponse> notificationState(NotificationStateException e) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
             .body(error(409, "INVALID_STATE", e.getMessage()));
     }
