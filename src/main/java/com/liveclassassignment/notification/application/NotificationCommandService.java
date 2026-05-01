@@ -5,6 +5,8 @@ import com.liveclassassignment.notification.application.dto.RegisterNotification
 import com.liveclassassignment.notification.domain.Notification;
 import com.liveclassassignment.notification.domain.NotificationNotFoundException;
 import com.liveclassassignment.notification.domain.NotificationRepository;
+import com.liveclassassignment.notification.domain.NotificationStateException;
+import com.liveclassassignment.notification.domain.NotificationStatus;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
@@ -65,21 +67,33 @@ public class NotificationCommandService {
     }
 
     /**
-     * DEAD_LETTER 수동 재시도.
+     * DEAD_LETTER 수동 재시도 — CAS UPDATE 로 동시 호출 안전.
+     *
      * 정책: attemptCount 를 0으로 초기화. 운영자가 외부 원인(예: SMTP 복구, 잘못된
      * 수신자 정보 수정)을 해결한 뒤 명시적으로 재시도하는 행위이므로, 누적 시도 횟수가
      * 아닌 새 시도로 간주한다. lastError 는 보존 (직전 실패 사유 추적용).
-     * restoredBy/At/Count 가 audit 컬럼으로 보존되어 누가 언제 몇 번째 부활시켰는지
-     * 추적 가능.
+     * restoredBy/At/Count 가 audit 컬럼으로 보존.
+     *
+     * 두 운영자가 동시에 retry 호출해도:
+     *  - 한 트랜잭션은 영향 1 → 부활 성공, restoreCount + 1
+     *  - 다른 트랜잭션은 영향 0 → 멱등 응답 (이미 부활됨)
+     *  - 잘못된 상태(SENT/PROCESSING)에서 호출 시: 영향 0 + status != PENDING →
+     *    NotificationStateException → 409 INVALID_STATE
      */
     @Transactional
     public NotificationResponse manualRetry(Long id, Long restoredBy) {
         if (restoredBy == null) {
             throw new IllegalArgumentException("restoredBy required");
         }
+        repository.retryFromDeadLetterCas(id, restoredBy, LocalDateTime.now(clock));
         Notification n = repository.findById(id)
             .orElseThrow(() -> new NotificationNotFoundException(id));
-        n.resetForManualRetry(LocalDateTime.now(clock), restoredBy);
+        // CAS 영향 0 인 경우: 이미 부활됨(PENDING) 또는 다른 상태(SENT/PROCESSING)
+        // PENDING 이 아니면 잘못된 상태 자원에 retry 호출한 것 — 거부.
+        if (n.getStatus() != NotificationStatus.PENDING) {
+            throw new NotificationStateException(
+                "manual retry allowed only from DEAD_LETTER, was " + n.getStatus());
+        }
         return NotificationResponse.from(n);
     }
 

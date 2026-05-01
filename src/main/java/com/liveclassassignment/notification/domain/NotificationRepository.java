@@ -117,6 +117,30 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
                           @Param("error") String error);
 
     /**
+     * DEAD_LETTER 부활 CAS — 운영자가 동시에 retry 호출해도 한 트랜잭션만 영향 1.
+     * 영향 행 수:
+     *   1: DEAD_LETTER → PENDING 부활 성공, restoreCount + 1
+     *   0: 이미 다른 운영자가 부활시켰거나 존재 X — 호출자가 분기
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+        UPDATE Notification n
+        SET n.status = com.liveclassassignment.notification.domain.NotificationStatus.PENDING,
+            n.attemptCount = 0,
+            n.nextAttemptAt = :now,
+            n.lockedBy = NULL,
+            n.lockedUntil = NULL,
+            n.restoredBy = :restoredBy,
+            n.restoredAt = :now,
+            n.restoreCount = n.restoreCount + 1
+        WHERE n.id = :id
+          AND n.status = com.liveclassassignment.notification.domain.NotificationStatus.DEAD_LETTER
+        """)
+    int retryFromDeadLetterCas(@Param("id") Long id,
+                               @Param("restoredBy") Long restoredBy,
+                               @Param("now") LocalDateTime now);
+
+    /**
      * 읽음 처리 CAS — 본인 알림이고 아직 안 읽은 경우만 readAt 설정.
      * 여러 기기에서 동시에 read 요청이 오는 시나리오에서 dirty checking + @Version
      * 으로 OptimisticLockException 이 나는 결함을 회피한다. 영향 행 수:

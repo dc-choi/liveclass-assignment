@@ -109,14 +109,34 @@ class OptionalEndpointsTest {
     }
 
     @Test
-    @DisplayName("POST /admin/{id}/retry — PENDING 상태에는 거부 (409 Conflict)")
-    void admin_retry_rejects_non_dead_letter() throws Exception {
-        Notification pending = persistInApp(42L, "k-pending");
+    @DisplayName("POST /admin/{id}/retry — SENT 상태에는 거부 (409 Conflict)")
+    void admin_retry_rejects_sent() throws Exception {
+        Notification n = persistInApp(42L, "k-sent");
+        // PROCESSING → SENT 로 강제 (직접 saveAndFlush)
+        n.markProcessing("w", LocalDateTime.now().plusMinutes(5));
+        n.markSent(LocalDateTime.now());
+        Notification sent = repository.saveAndFlush(n);
 
-        mockMvc.perform(post("/api/v1/admin/notifications/{id}/retry", pending.getId())
+        mockMvc.perform(post("/api/v1/admin/notifications/{id}/retry", sent.getId())
                 .header("X-Admin-Id", "9001"))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("INVALID_STATE"));
+    }
+
+    @Test
+    @DisplayName("POST /admin/{id}/retry — PENDING 자원에는 멱등 응답 (이미 부활됐을 가능성)")
+    void admin_retry_on_pending_is_idempotent() throws Exception {
+        Notification pending = persistInApp(42L, "k-pending");
+
+        // PENDING 자원에 retry 호출 — CAS 영향 0이지만 status=PENDING 이라 멱등 응답
+        mockMvc.perform(post("/api/v1/admin/notifications/{id}/retry", pending.getId())
+                .header("X-Admin-Id", "9001"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("PENDING"));
+
+        // restoreCount 변경 없음 (CAS 영향 0)
+        Notification reloaded = repository.findById(pending.getId()).orElseThrow();
+        assertThat(reloaded.getRestoreCount()).isZero();
     }
 
     @Test

@@ -240,6 +240,14 @@ public class Notification {
         }
     }
 
+    /**
+     * 수동 재시도 — in-memory 검증 용도.
+     *
+     * production 흐름은 NotificationCommandService.manualRetry 가 Repository 의 CAS
+     * UPDATE(retryFromDeadLetterCas) 를 직접 호출해 동시 retry 시 OptimisticLockException
+     * 을 회피한다. 따라서 본 도메인 메서드는 production path 에선 호출되지 않는다.
+     * 단위 테스트와 향후 hybrid 사용 가능성을 위해 보존.
+     */
     public void resetForManualRetry(LocalDateTime now, Long restoredBy) {
         if (status != NotificationStatus.DEAD_LETTER) {
             throw new NotificationStateException("manual retry allowed only from DEAD_LETTER, was " + status);
