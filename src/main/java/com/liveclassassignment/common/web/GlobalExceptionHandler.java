@@ -1,5 +1,7 @@
 package com.liveclassassignment.common.web;
 
+import com.liveclassassignment.notification.application.NotificationNotFoundException;
+import jakarta.validation.ConstraintViolationException;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -49,6 +51,23 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponse> illegalArgument(IllegalArgumentException e) {
         return ResponseEntity.badRequest()
             .body(ApiErrorResponse.of(400, "ILLEGAL_ARGUMENT", e.getMessage()));
+    }
+
+    @ExceptionHandler(NotificationNotFoundException.class)
+    public ResponseEntity<ApiErrorResponse> notFound(NotificationNotFoundException e) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+            .body(ApiErrorResponse.of(404, "NOTIFICATION_NOT_FOUND", e.getMessage()));
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ApiErrorResponse> constraintViolation(ConstraintViolationException e) {
+        List<ApiErrorResponse.FieldError> fields = e.getConstraintViolations().stream()
+            .map(cv -> new ApiErrorResponse.FieldError(
+                cv.getPropertyPath().toString(),
+                cv.getMessage()))
+            .toList();
+        return ResponseEntity.badRequest()
+            .body(ApiErrorResponse.of(400, "VALIDATION_FAILED", "request parameter validation failed", fields));
     }
 
     @ExceptionHandler(Exception.class)
