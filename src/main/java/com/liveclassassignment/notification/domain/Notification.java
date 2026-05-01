@@ -107,6 +107,24 @@ public class Notification {
     @Column(name = "read_at")
     private LocalDateTime readAt;
 
+    /**
+     * DEAD_LETTER 상태에서 운영자가 수동 재시도(POST /admin/.../retry)를 트리거한
+     * 호출자 ID. 부활 이력 추적용. 부활된 적 없으면 NULL.
+     */
+    @Column(name = "restored_by")
+    private Long restoredBy;
+
+    /** 가장 최근 수동 재시도 시각. 부활된 적 없으면 NULL. */
+    @Column(name = "restored_at")
+    private LocalDateTime restoredAt;
+
+    /**
+     * 수동 재시도 누적 횟수. 운영 진단용 — 같은 알림이 반복적으로 부활/실패한다면
+     * 외부 원인(잘못된 수신자 정보 등)을 의심해야 함.
+     */
+    @Column(name = "restore_count", nullable = false)
+    private int restoreCount;
+
     @Version
     @Column(nullable = false)
     private Long version;
@@ -229,15 +247,24 @@ public class Notification {
         }
     }
 
-    public void resetForManualRetry(LocalDateTime now) {
+    public void resetForManualRetry(LocalDateTime now, Long restoredBy) {
         if (status != NotificationStatus.DEAD_LETTER) {
             throw new IllegalStateException("manual retry allowed only from DEAD_LETTER, was " + status);
+        }
+        if (restoredBy == null) {
+            throw new IllegalArgumentException("restoredBy required");
+        }
+        if (now == null) {
+            throw new IllegalArgumentException("now required");
         }
         this.status = NotificationStatus.PENDING;
         this.attemptCount = 0;
         this.nextAttemptAt = now;
         this.lockedBy = null;
         this.lockedUntil = null;
+        this.restoredBy = restoredBy;
+        this.restoredAt = now;
+        this.restoreCount++;
     }
 
     public boolean isLockExpired(LocalDateTime now) {

@@ -262,7 +262,7 @@ class NotificationTest {
         }
 
         @Test
-        @DisplayName("resetForManualRetry — DEAD_LETTER에서만 허용, attemptCount 초기화")
+        @DisplayName("resetForManualRetry — DEAD_LETTER에서만 허용, attemptCount 초기화 + audit 보존")
         void manualRetry() {
             Notification n = newSample();
             for (int i = 0; i < 5; i++) {
@@ -271,19 +271,60 @@ class NotificationTest {
             }
             assertThat(n.getStatus()).isEqualTo(NotificationStatus.DEAD_LETTER);
 
-            n.resetForManualRetry(NOW.plusDays(1));
+            LocalDateTime restoreTime = NOW.plusDays(1);
+            n.resetForManualRetry(restoreTime, 1L);
 
             assertThat(n.getStatus()).isEqualTo(NotificationStatus.PENDING);
             assertThat(n.getAttemptCount()).isZero();
-            assertThat(n.getNextAttemptAt()).isEqualTo(NOW.plusDays(1));
+            assertThat(n.getNextAttemptAt()).isEqualTo(restoreTime);
+            assertThat(n.getRestoredBy()).isEqualTo(1L);
+            assertThat(n.getRestoredAt()).isEqualTo(restoreTime);
+            assertThat(n.getRestoreCount()).isEqualTo(1);
+            // lastError 는 보존
+            assertThat(n.getLastError()).isEqualTo("err");
+        }
+
+        @Test
+        @DisplayName("resetForManualRetry — 두 번째 부활 시 restoreCount 누적")
+        void manualRetry_count_accumulates() {
+            Notification n = newSample();
+            // 첫 번째 사이클: 5번 실패 → DEAD_LETTER → 부활
+            for (int i = 0; i < 5; i++) {
+                n.markProcessing("w", NOW.plusMinutes(5));
+                n.markFailed("err", NOW.plusMinutes(1));
+            }
+            n.resetForManualRetry(NOW.plusDays(1), 1L);
+
+            // 두 번째 사이클: 다시 5번 실패 → DEAD_LETTER → 부활
+            for (int i = 0; i < 5; i++) {
+                n.markProcessing("w", NOW.plusDays(1).plusMinutes(5));
+                n.markFailed("err2", NOW.plusDays(1).plusMinutes(1));
+            }
+            n.resetForManualRetry(NOW.plusDays(2), 2L);
+
+            assertThat(n.getRestoreCount()).isEqualTo(2);
+            assertThat(n.getRestoredBy()).isEqualTo(2L);  // 가장 최근 부활자
         }
 
         @Test
         @DisplayName("resetForManualRetry — PENDING에서는 거부")
         void manualRetryRejectsPending() {
             Notification n = newSample();
-            assertThatThrownBy(() -> n.resetForManualRetry(NOW))
+            assertThatThrownBy(() -> n.resetForManualRetry(NOW, 1L))
                 .isInstanceOf(IllegalStateException.class);
+        }
+
+        @Test
+        @DisplayName("resetForManualRetry — restoredBy null 거부")
+        void manualRetry_rejects_null_restoredBy() {
+            Notification n = newSample();
+            for (int i = 0; i < 5; i++) {
+                n.markProcessing("w", NOW.plusMinutes(5));
+                n.markFailed("err", NOW.plusMinutes(1));
+            }
+            assertThatThrownBy(() -> n.resetForManualRetry(NOW.plusDays(1), null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("restoredBy");
         }
 
         @Test

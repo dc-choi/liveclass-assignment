@@ -23,6 +23,9 @@ public record NotificationResponse(
     LocalDateTime sentAt,
     LocalDateTime readAt,
     String lastError,
+    Long restoredBy,
+    LocalDateTime restoredAt,
+    int restoreCount,
     LocalDateTime createdAt,
     LocalDateTime updatedAt
 ) {
@@ -44,6 +47,9 @@ public record NotificationResponse(
             n.getSentAt(),
             n.getReadAt(),
             n.getLastError(),
+            n.getRestoredBy(),
+            n.getRestoredAt(),
+            n.getRestoreCount(),
             n.getCreatedAt(),
             n.getUpdatedAt()
         );

@@ -10,7 +10,6 @@ import com.liveclassassignment.notification.domain.NotificationChannel;
 import com.liveclassassignment.notification.domain.NotificationRepository;
 import com.liveclassassignment.notification.domain.NotificationStatus;
 import com.liveclassassignment.notification.domain.NotificationType;
-import com.liveclassassignment.notification.infrastructure.scheduler.StuckNotificationReaper;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.AfterEach;
@@ -38,7 +37,6 @@ class EndToEndScenarioTest {
 
     @Autowired NotificationRepository repository;
     @Autowired NotificationCommandService commandService;
-    @Autowired StuckNotificationReaper reaper;
 
     @AfterEach
     void cleanup() {
@@ -91,6 +89,37 @@ class EndToEndScenarioTest {
                 Notification r = repository.findById(saved.getId()).orElseThrow();
                 assertThat(r.getStatus()).isEqualTo(NotificationStatus.SENT);
                 assertThat(r.getAttemptCount()).isZero(); // 스턱 회수는 실패가 아님
+            });
+    }
+
+    @Test
+    @DisplayName("DEAD_LETTER → admin retry → 폴링 워커 자동 재발송 → SENT")
+    void admin_retry_triggers_repolling_and_sends() {
+        // 영구 실패한 DEAD_LETTER 알림을 직접 영속
+        Notification dead = Notification.newPending(
+            42L, 1L, NotificationType.PAYMENT_CONFIRMED, NotificationChannel.IN_APP,
+            null, null, "dead-letter-then-retry", null, 5, null,
+            LocalDateTime.now().minusMinutes(1)
+        );
+        for (int i = 0; i < 5; i++) {
+            dead.markProcessing("w", LocalDateTime.now().plusMinutes(5));
+            dead.markFailed("permanent", LocalDateTime.now().plusMinutes(1));
+        }
+        Notification saved = repository.saveAndFlush(dead);
+        assertThat(saved.getStatus()).isEqualTo(NotificationStatus.DEAD_LETTER);
+
+        // 운영자 부활
+        commandService.manualRetry(saved.getId(), 9001L);
+
+        // 폴링 워커가 픽업해 SENT 도달
+        await().atMost(Duration.ofSeconds(5))
+            .pollInterval(Duration.ofMillis(100))
+            .untilAsserted(() -> {
+                Notification r = repository.findById(saved.getId()).orElseThrow();
+                assertThat(r.getStatus()).isEqualTo(NotificationStatus.SENT);
+                assertThat(r.getAttemptCount()).isZero();  // 부활 시 카운트 초기화
+                assertThat(r.getRestoredBy()).isEqualTo(9001L);
+                assertThat(r.getRestoreCount()).isEqualTo(1);
             });
     }
 

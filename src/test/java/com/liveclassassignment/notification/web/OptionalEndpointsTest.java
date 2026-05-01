@@ -85,19 +85,25 @@ class OptionalEndpointsTest {
     }
 
     @Test
-    @DisplayName("POST /admin/{id}/retry — DEAD_LETTER → PENDING + attemptCount 0")
+    @DisplayName("POST /admin/{id}/retry — DEAD_LETTER → PENDING + attemptCount 0 + audit 보존")
     void admin_retry_resets_count() throws Exception {
         Notification dead = persistDeadLetter(42L, "k-dead");
         assertThat(dead.getStatus()).isEqualTo(NotificationStatus.DEAD_LETTER);
 
-        mockMvc.perform(post("/api/v1/admin/notifications/{id}/retry", dead.getId()))
+        mockMvc.perform(post("/api/v1/admin/notifications/{id}/retry", dead.getId())
+                .header("X-Admin-Id", "9001"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("PENDING"))
-            .andExpect(jsonPath("$.attemptCount").value(0));
+            .andExpect(jsonPath("$.attemptCount").value(0))
+            .andExpect(jsonPath("$.restoredBy").value(9001))
+            .andExpect(jsonPath("$.restoreCount").value(1));
 
         Notification reloaded = repository.findById(dead.getId()).orElseThrow();
         assertThat(reloaded.getStatus()).isEqualTo(NotificationStatus.PENDING);
         assertThat(reloaded.getAttemptCount()).isZero();
+        assertThat(reloaded.getRestoredBy()).isEqualTo(9001L);
+        assertThat(reloaded.getRestoredAt()).isNotNull();
+        assertThat(reloaded.getRestoreCount()).isEqualTo(1);
         // lastError 는 보존 (직전 실패 사유 추적용)
         assertThat(reloaded.getLastError()).isEqualTo("permanent error");
     }
@@ -107,8 +113,24 @@ class OptionalEndpointsTest {
     void admin_retry_rejects_non_dead_letter() throws Exception {
         Notification pending = persistInApp(42L, "k-pending");
 
-        mockMvc.perform(post("/api/v1/admin/notifications/{id}/retry", pending.getId()))
+        mockMvc.perform(post("/api/v1/admin/notifications/{id}/retry", pending.getId())
+                .header("X-Admin-Id", "9001"))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("INVALID_STATE"));
+    }
+
+    @Test
+    @DisplayName("POST /admin/{id}/retry — X-Admin-Id 누락 시 400 MISSING_HEADER")
+    void admin_retry_requires_admin_id_header() throws Exception {
+        Notification dead = persistDeadLetter(42L, "k-no-header");
+
+        mockMvc.perform(post("/api/v1/admin/notifications/{id}/retry", dead.getId()))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("MISSING_HEADER"));
+
+        // 호출이 거부됐으므로 상태는 DEAD_LETTER 그대로
+        Notification reloaded = repository.findById(dead.getId()).orElseThrow();
+        assertThat(reloaded.getStatus()).isEqualTo(NotificationStatus.DEAD_LETTER);
+        assertThat(reloaded.getRestoreCount()).isZero();
     }
 }
