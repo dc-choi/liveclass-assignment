@@ -7,7 +7,8 @@
 │                         notification                             │
 ├──────────────────────────────────────────────────────────────────┤
 │ id              BIGINT       PK, AUTO_INCREMENT                  │
-│ recipient_id    BIGINT       NOT NULL                            │
+│ recipient_id    BIGINT       NOT NULL    ◀── 알림 수신자           │
+│ requested_by    BIGINT       NOT NULL    ◀── 등록 호출자 (감사)     │
 │ type            VARCHAR(50)  NOT NULL  (enum)                    │
 │ channel         VARCHAR(20)  NOT NULL  (enum: EMAIL, IN_APP)     │
 │ reference_type  VARCHAR(50)  NULL                                │
@@ -52,6 +53,7 @@
 ### 라우팅
 
 - **recipient_id**: 수신자(외부 도메인 사용자 ID). 인덱스로 사용자 목록 조회 최적화.
+- **requested_by**: 등록 호출자(`X-User-Id` 헤더). 알림을 트리거한 주체 — 시스템 어드민일 수도, 도메인 서비스(결제 등)일 수도. 운영 감사 / 잘못된 알림 추적용. 동일 dedup_key 로 들어온 후속 PUT 호출은 본문 자체가 무시되므로 **최초 등록자만 보존** = 책임자.
 - **type**: enum (`ENROLLMENT_COMPLETED`, `PAYMENT_CONFIRMED`, `CLASS_D1`, `CANCELLATION`). VARCHAR로 저장해 enum 추가 시 마이그레이션 부담 최소.
 - **channel**: enum (`EMAIL`, `IN_APP`). Sender 라우팅 키.
 - **reference_type / reference_id**: 참조 도메인 (예: `ENROLLMENT` + 12345). 추후 알림 → 원본 데이터 추적용.

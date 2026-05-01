@@ -23,14 +23,17 @@ public class NotificationCommandService {
     @Value("${notification.retry.max-attempts:5}")
     private int defaultMaxAttempts;
 
-    public RegistrationResult register(String dedupKey, RegisterNotificationRequest req) {
+    public RegistrationResult register(String dedupKey, Long requestedBy, RegisterNotificationRequest req) {
         if (dedupKey == null || dedupKey.isBlank()) {
             throw new IllegalArgumentException("dedupKey required");
+        }
+        if (requestedBy == null) {
+            throw new IllegalArgumentException("requestedBy required");
         }
 
         return repository.findByDedupKey(dedupKey)
             .map(RegistrationResult::alreadyExists)
-            .orElseGet(() -> insertOrLoseRace(dedupKey, req));
+            .orElseGet(() -> insertOrLoseRace(dedupKey, requestedBy, req));
     }
 
     /**
@@ -63,12 +66,13 @@ public class NotificationCommandService {
         return NotificationResponse.from(n);
     }
 
-    private RegistrationResult insertOrLoseRace(String dedupKey, RegisterNotificationRequest req) {
+    private RegistrationResult insertOrLoseRace(String dedupKey, Long requestedBy, RegisterNotificationRequest req) {
         LocalDateTime now = LocalDateTime.now(clock);
         int maxAttempts = req.maxAttempts() != null ? req.maxAttempts() : defaultMaxAttempts;
 
         Notification candidate = Notification.newPending(
             req.recipientId(),
+            requestedBy,
             req.type(),
             req.channel(),
             req.referenceType(),

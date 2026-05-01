@@ -35,6 +35,7 @@ class StuckNotificationReaperTest {
     private Notification persistStuck(LocalDateTime lockedUntil) {
         Notification n = Notification.newPending(
             42L,
+            7L,
             NotificationType.ENROLLMENT_COMPLETED,
             NotificationChannel.EMAIL,
             null, null,
@@ -85,7 +86,7 @@ class StuckNotificationReaperTest {
     @Transactional
     void leaves_non_processing_alone() {
         Notification pending = Notification.newPending(
-            42L, NotificationType.CLASS_D1, NotificationChannel.IN_APP,
+            42L, 7L, NotificationType.CLASS_D1, NotificationChannel.IN_APP,
             null, null, "pending-1", null, 5, null, LocalDateTime.now()
         );
         repository.saveAndFlush(pending);

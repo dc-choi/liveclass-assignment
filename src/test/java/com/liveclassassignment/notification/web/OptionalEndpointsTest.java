@@ -34,7 +34,7 @@ class OptionalEndpointsTest {
 
     private Notification persistInApp(Long recipientId, String dedupKey) {
         Notification n = Notification.newPending(
-            recipientId, NotificationType.ENROLLMENT_COMPLETED, NotificationChannel.IN_APP,
+            recipientId, 7L, NotificationType.ENROLLMENT_COMPLETED, NotificationChannel.IN_APP,
             null, null, dedupKey, null, 5, null, LocalDateTime.now()
         );
         return repository.saveAndFlush(n);

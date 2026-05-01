@@ -15,6 +15,7 @@ class NotificationTest {
     private Notification newSample() {
         return Notification.newPending(
             42L,
+            7L,
             NotificationType.ENROLLMENT_COMPLETED,
             NotificationChannel.EMAIL,
             "ENROLLMENT",
@@ -49,7 +50,7 @@ class NotificationTest {
         void newPending_scheduled() {
             LocalDateTime later = NOW.plusHours(1);
             Notification n = Notification.newPending(
-                42L, NotificationType.CLASS_D1, NotificationChannel.IN_APP,
+                42L, 7L, NotificationType.CLASS_D1, NotificationChannel.IN_APP,
                 null, null, "class-d1:42:c-9", null, 3, later, NOW
             );
 
@@ -60,20 +61,36 @@ class NotificationTest {
         @Test
         @DisplayName("필수 인자 누락 시 IllegalArgumentException")
         void newPending_validation() {
+            // recipientId null
             assertThatThrownBy(() -> Notification.newPending(
-                null, NotificationType.CLASS_D1, NotificationChannel.IN_APP,
+                null, 7L, NotificationType.CLASS_D1, NotificationChannel.IN_APP,
                 null, null, "k", null, 3, null, NOW
             )).isInstanceOf(IllegalArgumentException.class);
 
+            // requestedBy null — 책임 추적 누락 거부
             assertThatThrownBy(() -> Notification.newPending(
-                1L, NotificationType.CLASS_D1, NotificationChannel.IN_APP,
+                1L, null, NotificationType.CLASS_D1, NotificationChannel.IN_APP,
+                null, null, "k", null, 3, null, NOW
+            )).isInstanceOf(IllegalArgumentException.class)
+              .hasMessageContaining("requestedBy");
+
+            assertThatThrownBy(() -> Notification.newPending(
+                1L, 7L, NotificationType.CLASS_D1, NotificationChannel.IN_APP,
                 null, null, " ", null, 3, null, NOW
             )).isInstanceOf(IllegalArgumentException.class);
 
             assertThatThrownBy(() -> Notification.newPending(
-                1L, NotificationType.CLASS_D1, NotificationChannel.IN_APP,
+                1L, 7L, NotificationType.CLASS_D1, NotificationChannel.IN_APP,
                 null, null, "k", null, 0, null, NOW
             )).isInstanceOf(IllegalArgumentException.class);
+        }
+
+        @Test
+        @DisplayName("requestedBy 보존 — 호출자 ID 가 그대로 저장된다")
+        void newPending_preserves_requested_by() {
+            Notification n = newSample();
+            assertThat(n.getRequestedBy()).isEqualTo(7L);
+            assertThat(n.getRecipientId()).isEqualTo(42L);
         }
     }
 

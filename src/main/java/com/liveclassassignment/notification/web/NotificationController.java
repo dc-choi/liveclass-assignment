@@ -41,7 +41,7 @@ public class NotificationController {
         @RequestHeader("X-User-Id") Long callerId,
         @Valid @RequestBody RegisterNotificationRequest request
     ) {
-        RegistrationResult result = commandService.register(dedupKey, request);
+        RegistrationResult result = commandService.register(dedupKey, callerId, request);
         HttpStatus status = result.created() ? HttpStatus.CREATED : HttpStatus.OK;
         return ResponseEntity.status(status).body(NotificationResponse.from(result.notification()));
     }

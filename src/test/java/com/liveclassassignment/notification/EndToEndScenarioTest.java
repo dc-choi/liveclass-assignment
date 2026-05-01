@@ -57,8 +57,8 @@ class EndToEndScenarioTest {
             null, null, null, null, null
         );
 
-        var r1 = commandService.register("e2e-email", emailReq);
-        var r2 = commandService.register("e2e-inapp", inAppReq);
+        var r1 = commandService.register("e2e-email", 1L, emailReq);
+        var r2 = commandService.register("e2e-inapp", 1L, inAppReq);
 
         await().atMost(Duration.ofSeconds(5))
             .pollInterval(Duration.ofMillis(100))
@@ -76,7 +76,7 @@ class EndToEndScenarioTest {
         // 워커가 락만 걸고 죽은 row를 인위적으로 삽입.
         // lockedUntil은 이미 과거 → reaper가 수확 대상.
         Notification stuck = Notification.newPending(
-            42L, NotificationType.CANCELLATION, NotificationChannel.EMAIL,
+            42L, 1L, NotificationType.CANCELLATION, NotificationChannel.EMAIL,
             null, null, "crashed-worker-key", null, 5, null,
             LocalDateTime.now().minusMinutes(1)
         );
@@ -111,7 +111,7 @@ class EndToEndScenarioTest {
             pool.submit(() -> {
                 try {
                     start.await();
-                    commandService.register("once-only", req);
+                    commandService.register("once-only", 1L, req);
                 } catch (Exception e) {
                     e.printStackTrace();
                 } finally {

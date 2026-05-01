@@ -48,6 +48,7 @@ class NotificationDispatcherTest {
     private Notification persistPending(int maxAttempts) {
         Notification n = Notification.newPending(
             42L,
+            7L,
             NotificationType.ENROLLMENT_COMPLETED,
             NotificationChannel.EMAIL,
             null, null,

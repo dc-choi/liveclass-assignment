@@ -42,6 +42,15 @@ public class Notification {
     @Column(name = "recipient_id", nullable = false)
     private Long recipientId;
 
+    /**
+     * 등록 호출자 ID (X-User-Id 헤더). 알림을 트리거한 주체 — 시스템 어드민일
+     * 수도, 도메인 서비스(결제 등)일 수도 있다. 운영 감사 / 잘못된 알림 추적용.
+     * 동일 dedupKey 로 들어온 후속 PUT 호출은 본문 자체가 무시되므로
+     * requested_by 도 최초 등록자만 보존된다 — 즉 "최초 호출자 = 책임자".
+     */
+    @Column(name = "requested_by", nullable = false)
+    private Long requestedBy;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 50)
     private NotificationType type;
@@ -125,6 +134,7 @@ public class Notification {
 
     public static Notification newPending(
         Long recipientId,
+        Long requestedBy,
         NotificationType type,
         NotificationChannel channel,
         String referenceType,
@@ -136,6 +146,7 @@ public class Notification {
         LocalDateTime now
     ) {
         if (recipientId == null) throw new IllegalArgumentException("recipientId required");
+        if (requestedBy == null) throw new IllegalArgumentException("requestedBy required");
         if (type == null) throw new IllegalArgumentException("type required");
         if (channel == null) throw new IllegalArgumentException("channel required");
         if (dedupKey == null || dedupKey.isBlank()) throw new IllegalArgumentException("dedupKey required");
@@ -143,6 +154,7 @@ public class Notification {
 
         Notification n = new Notification();
         n.recipientId = recipientId;
+        n.requestedBy = requestedBy;
         n.type = type;
         n.channel = channel;
         n.referenceType = referenceType;

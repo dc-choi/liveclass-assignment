@@ -15,7 +15,7 @@ class EmailSenderTest {
 
     private Notification sample() {
         return Notification.newPending(
-            42L, NotificationType.ENROLLMENT_COMPLETED, NotificationChannel.EMAIL,
+            42L, 7L, NotificationType.ENROLLMENT_COMPLETED, NotificationChannel.EMAIL,
             null, null, "k-1", null, 5, null, LocalDateTime.now()
         );
     }

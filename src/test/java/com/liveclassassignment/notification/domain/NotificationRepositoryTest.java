@@ -18,6 +18,7 @@ class NotificationRepositoryTest {
     private Notification sample(String dedupKey) {
         return Notification.newPending(
             42L,
+            7L,
             NotificationType.ENROLLMENT_COMPLETED,
             NotificationChannel.EMAIL,
             "ENROLLMENT",

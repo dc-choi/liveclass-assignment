@@ -3,6 +3,7 @@ package com.liveclassassignment.notification.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.liveclassassignment.notification.application.dto.RegisterNotificationRequest;
+import com.liveclassassignment.notification.domain.Notification;
 import com.liveclassassignment.notification.domain.NotificationChannel;
 import com.liveclassassignment.notification.domain.NotificationRepository;
 import com.liveclassassignment.notification.domain.NotificationType;
@@ -53,10 +54,11 @@ class NotificationCommandServiceConcurrencyTest {
         String dedupKey = "concurrent-key-1";
 
         for (int i = 0; i < concurrency; i++) {
+            final long callerId = 100 + i;
             es.submit(() -> {
                 try {
                     start.await();
-                    RegistrationResult r = service.register(dedupKey, req);
+                    RegistrationResult r = service.register(dedupKey, callerId, req);
                     if (r.created()) {
                         createdCount.incrementAndGet();
                     } else {
@@ -81,7 +83,10 @@ class NotificationCommandServiceConcurrencyTest {
         assertThat(existsCount.get()).as("rest are duplicates").isEqualTo(concurrency - 1);
         assertThat(seenIds).as("all callers see the same id").hasSize(1);
         assertThat(repository.count()).as("only one row in DB").isEqualTo(1);
-        assertThat(repository.findByDedupKey(dedupKey)).isPresent();
+        // 최초 등록자(callerId)가 requested_by 로 보존되어야 한다.
+        // 30 명 중 누가 첫 번째였는지는 비결정적이지만, 100~129 범위 안에 있어야 한다.
+        Notification persisted = repository.findByDedupKey(dedupKey).orElseThrow();
+        assertThat(persisted.getRequestedBy()).isBetween(100L, 100L + concurrency - 1);
     }
 
     @Test
@@ -105,7 +110,7 @@ class NotificationCommandServiceConcurrencyTest {
             es.submit(() -> {
                 try {
                     start.await();
-                    RegistrationResult r = service.register(key, req);
+                    RegistrationResult r = service.register(key, 7L, req);
                     if (r.created()) createdCount.incrementAndGet();
                 } catch (Exception e) {
                     e.printStackTrace();

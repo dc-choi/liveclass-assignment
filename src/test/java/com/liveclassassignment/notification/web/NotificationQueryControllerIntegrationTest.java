@@ -34,6 +34,7 @@ class NotificationQueryControllerIntegrationTest {
     private Notification persist(Long recipientId, String dedupKey, boolean read) {
         Notification n = Notification.newPending(
             recipientId,
+            7L,
             NotificationType.ENROLLMENT_COMPLETED,
             NotificationChannel.IN_APP,
             "ENROLLMENT",

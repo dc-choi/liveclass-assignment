@@ -38,6 +38,7 @@ class NotificationPollingSchedulerIntegrationTest {
     private Notification persistPending(String dedupKey, NotificationChannel ch) {
         Notification n = Notification.newPending(
             42L,
+            7L,
             NotificationType.ENROLLMENT_COMPLETED,
             ch,
             null, null,
@@ -90,6 +91,7 @@ class NotificationPollingSchedulerIntegrationTest {
     void future_scheduled_not_picked_up() throws Exception {
         Notification future = Notification.newPending(
             42L,
+            7L,
             NotificationType.CLASS_D1,
             NotificationChannel.IN_APP,
             null, null,

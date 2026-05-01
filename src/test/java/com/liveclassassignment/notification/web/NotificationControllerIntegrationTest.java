@@ -1,6 +1,7 @@
 package com.liveclassassignment.notification.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -29,7 +30,7 @@ class NotificationControllerIntegrationTest {
     }
 
     @Test
-    @DisplayName("PUT — 새 dedupKey 등록 시 201 + PENDING")
+    @DisplayName("PUT — 새 dedupKey 등록 시 201 + PENDING + 호출자 ID 가 requestedBy 로 보존")
     void put_creates_returns_201() throws Exception {
         mockMvc.perform(put("/api/v1/notifications/{key}", "enrollment-completed:42:e-1")
                 .header("X-User-Id", "7")
@@ -47,11 +48,41 @@ class NotificationControllerIntegrationTest {
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.dedupKey").value("enrollment-completed:42:e-1"))
             .andExpect(jsonPath("$.recipientId").value(42))
+            .andExpect(jsonPath("$.requestedBy").value(7))
             .andExpect(jsonPath("$.type").value("ENROLLMENT_COMPLETED"))
             .andExpect(jsonPath("$.channel").value("EMAIL"))
             .andExpect(jsonPath("$.status").value("PENDING"))
             .andExpect(jsonPath("$.attemptCount").value(0))
             .andExpect(jsonPath("$.maxAttempts").value(5));
+
+        // DB 영속 검증: 호출자(7) != 수신자(42) 가 분리 보존되어야 함
+        com.liveclassassignment.notification.domain.Notification persisted =
+            repository.findByDedupKey("enrollment-completed:42:e-1").orElseThrow();
+        assertThat(persisted.getRequestedBy()).isEqualTo(7L);
+        assertThat(persisted.getRecipientId()).isEqualTo(42L);
+    }
+
+    @Test
+    @DisplayName("PUT — 동일 dedupKey 재호출 시 호출자가 달라도 최초 등록자(requestedBy) 보존")
+    void put_repeated_preserves_first_requester() throws Exception {
+        mockMvc.perform(put("/api/v1/notifications/{key}", "first-wins")
+                .header("X-User-Id", "111")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    { "recipientId": 42, "type": "ENROLLMENT_COMPLETED", "channel": "EMAIL" }
+                    """))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.requestedBy").value(111));
+
+        // 두 번째 호출자는 999이지만, 멱등 응답으로 첫 호출자가 그대로 반환되어야 함
+        mockMvc.perform(put("/api/v1/notifications/{key}", "first-wins")
+                .header("X-User-Id", "999")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    { "recipientId": 42, "type": "ENROLLMENT_COMPLETED", "channel": "EMAIL" }
+                    """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.requestedBy").value(111));
     }
 
     @Test
