@@ -25,7 +25,7 @@
 | ORM | Spring Data JPA + Hibernate 6 | 표준, CAS UPDATE / @Modifying 으로 락 패턴 표현 |
 | DB | H2 (인메모리, MODE=MySQL) | 과제 범위 — 운영 DB(MySQL/PostgreSQL) 호환되도록 SQL 작성 |
 | 비동기 | `@Scheduled` 폴링 + `ThreadPoolTaskExecutor` | 메시지 브로커 없이 운영 가능. Kafka 전환 시 폴링 워커만 Consumer/Debezium으로 교체 |
-| Auditing | Spring Data JPA Auditing + Clock 빈 | createdAt/updatedAt 자동 + 테스트 시간 이동 가능 |
+| Auditing | Spring Data JPA Auditing + Clock 빈 | createdAt/updatedAt 자동. `requested_by` / `restored_by`/`at`/`count` audit 컬럼. 운영 시 컨테이너 TZ=UTC 권장 (decisions.md 참조) |
 | 검증 | Bean Validation (jakarta.validation) | DTO 단위 검증 |
 | 테스트 | JUnit 5 + Awaitility + Mockito (@MockitoBean) | 통합/단위/동시성/비동기 |
 
@@ -176,11 +176,11 @@ ERD: [docs/erd.md](docs/erd.md).
 ./gradlew test
 ```
 
-총 **83개 테스트** — 전부 통과 상태로 제출:
+총 **88개 테스트** — 전부 통과 상태로 제출:
 
 | 카테고리 | 개수 | 핵심 검증 |
 |---|---|---|
-| 도메인 단위 | 16 | 상태 전이, audit (requested_by/restored_*), assertOwnedBy |
+| 도메인 단위 | 17 | 상태 전이, audit, assertOwnedBy, markSent null 검증 |
 | Repository | 2 | UNIQUE 제약, dedup_key 조회 |
 | 등록 동시성 | 2 | 30 스레드 같은 키 → 1건만 INSERT |
 | Sender 단위 | 6 | failureRate 0/1, 채널 라우팅 |
@@ -192,8 +192,9 @@ ERD: [docs/erd.md](docs/erd.md).
 | 폴링 워커 | 3 | 자동 SENT 전이, scheduled_at 게이트 |
 | Reaper | 3 | 만료 락 회수 |
 | Web 컨트롤러 | 18 | 등록/조회/페이징/필터/검증/헤더 변환 실패 |
-| 선택 엔드포인트 | 4 | 읽음, **admin retry audit** |
+| 선택 엔드포인트 | 5 | 읽음, **admin retry audit** (멱등 PENDING + SENT 거부) |
 | **markAsRead 동시성** | 2 | **100 스레드 동시 read → OptimisticLock 0회**, 다른 사용자 거부 |
+| **manualRetry 동시성** | 3 | **5 스레드 동시 retry → restoreCount 정확히 1**, PENDING 멱등, SENT 거부 |
 | **종합 시나리오** | 4 | 자동 처리, 워커 사망 복구, 동시 등록 1번만 발송, **DEAD_LETTER 부활 → SENT** |
 
 ## 미구현 / 제약사항
