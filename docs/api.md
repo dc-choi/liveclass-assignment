@@ -9,7 +9,7 @@
 
 `PUT /api/v1/notifications/{dedupKey}`
 
-`dedupKey`는 클라이언트가 결정. 권장 형식 `{type}:{recipientId}:{eventId}`.
+`dedupKey`는 클라이언트가 결정. 권장 형식 `{type}:{recipientId}:{eventId}`. **최대 255자** (DB 컬럼 한계, 초과 시 400 ILLEGAL_ARGUMENT).
 
 ### 요청
 

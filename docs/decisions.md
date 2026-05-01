@@ -101,6 +101,8 @@
 - **컨테이너 TZ=UTC 강제 권장**: hibernate.jdbc.time_zone=UTC 와 in-memory LocalDateTime 이 같은 시각을 표현하게 일치시키려면 OS/컨테이너 TZ 가 UTC 여야 한다. ClockConfig 는 systemDefaultZone() 사용 (테스트의 LocalDateTime.now() 직접 호출과의 일관성 위해) — 운영 시 `docker run -e TZ=UTC` 또는 K8s pod env 로 강제. ClockConfig 자체에 systemUTC 를 박으면 전체 LocalDateTime.now() 호출을 Clock 기반으로 변경하지 않는 한 시각 차이로 시간 비교 테스트/로직이 깨진다.
 - **`NotificationType` enum 유지 사유**: 명세상 4개 한정(`ENROLLMENT_COMPLETED`, `PAYMENT_CONFIRMED`, `CLASS_D1`, `CANCELLATION`)이라 enum이 명확. 동적 추가가 필요해지면 string + 별도 등록 테이블로 전환.
 - **`finalizeSuccess` 의 last_error NULL 청소 정책**: SENT 종결 후 last_error 는 정보 가치 낮다는 판단. 운영자가 발송 이력을 추적해야 하면 attemptCount + sentAt 으로 추정하거나, 별도 notification_history 테이블 도입 필요. 현 정책은 SENT row 의 단순화 우선.
+- **dev profile 운영 활성 위험 차단**: `application-dev.yaml` 의 `org.hibernate.orm.jdbc.bind: TRACE` 는 SQL 파라미터 값(사용자 ID, payload 등 PII 포함 가능)을 로그에 노출한다. 운영 배포 시 active profile 검증 자동화 필요 — 예: 컨테이너 시작 스크립트에서 `SPRING_PROFILES_ACTIVE` 검사, actuator `/env` 엔드포인트로 활성 profile 확인. dev profile 이 운영 빌드에 포함된 채 잘못 활성화되는 것을 막는다.
+- **L4 JPQL enum 파라미터 바인딩 미적용 사유**: 4차 리뷰에서 enum FQN 방식이 verbose 하다는 지적이 있었으나, 변경 범위(7개 CAS 호출자 시그니처 일괄 변경) 대비 효과(SQL 가독성만, 성능/정확성 영향 0)가 미미. enum FQN 방식이 명시성 측면에서 오히려 우월하다는 판단으로 의도적 유지.
 
 ### 2-11. 알려진 race 시나리오와 대응 (M19)
 
@@ -141,6 +143,7 @@ architecture.md 의 "알려진 race" 섹션 참조. 두 가지가 알려진 race
 - **markAsRead 동시 read 안전성 (M18)**: 명세 선택 구현 항목 "여러 기기에서 동시 read 처리"에 대해, 1차 구현은 dirty checking + @Version 방식이라 동시 호출 시 OptimisticLockException 으로 한 쪽이 500 응답을 받는 결함. CAS UPDATE 패턴(`markReadIfUnread`)으로 회피 — 100 스레드 동시 read 통합 테스트로 검증.
 - **manualRetry 동시 호출 안전성 (M22)**: markAsRead 와 동일 패턴이 admin retry 에도 필요. 운영자 두 명이 동시에 같은 DEAD_LETTER 알림에 retry 호출 → @Version 충돌 → 500 결함. CAS UPDATE(`retryFromDeadLetterCas`)로 회피 — 5 스레드 동시 retry 시 restoreCount 정확히 1, 모두 200 응답. PENDING 멱등 + SENT 거부 정책 명문화.
 - **3차 정밀 리뷰 — 본인 추가 요청, 본인 채택**: 본인이 "추가적으로 더 리뷰를 해보자"고 재요청. 약 12개 항목 발견(대부분 작은 일관성/문서) → "전부 다 수정하자" 결정 → 3개 마일스톤(M21~M23) 분할 진행 승인. 코드 수렴 패턴 (1차 46 → 2차 16 → 3차 12) — 코드 안정 단계 진입.
+- **4차 정밀 리뷰 — 안정 단계 검증**: 본인이 또 "추가적으로 더 리뷰" 요청. 발견 항목 6개로 추가 수렴(1차 46 → 2차 16 → 3차 12 → 4차 6). dedupKey 길이 입력 검증, manualRetry 메시지 일반화(status 누출 방지), hikari pool 명시, datasource URL 환경변수화, instanceof pattern matching 등 작은 정리. L4(JPQL enum 파라미터화)는 변경 범위 vs 효과 트레이드오프로 의도적 유지 — 명시성 우선 결정.
 - **AI 활용 범위 표기 정정 — 본인 지적**: README 초안이 사실관계를 일반화해 작성됐을 때 본인이 즉시 정정 요구하여 정확한 표기로 재작성. "설계는 내가 승인한 거니깐 내가 한 거지" 시각을 명문화.
 
 정확한 카운트는 `git log --oneline | wc -l` 와 `./gradlew test` 결과 참조 (마일스톤마다 갱신). **본인이 검토하지 않은 변경은 없으며, 모든 설계 결정과 코드 라인이 본인 승인을 거친 결과물**.
