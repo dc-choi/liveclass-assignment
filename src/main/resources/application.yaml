@@ -19,6 +19,11 @@ spring:
     show-sql: false
     open-in-view: false
 
+  jackson:
+    # null 필드는 응답에서 제외해 페이로드 축소 + 클라이언트 처리 단순화.
+    # 운영 진단용 디테일(예: lastError)은 null 일 때 응답에 안 보임.
+    default-property-inclusion: non_null
+
   h2:
     console:
       # 운영 안전을 위해 기본값은 비활성. 로컬 개발 시 dev profile 활성화로 사용.

@@ -3,10 +3,10 @@ package com.liveclassassignment.notification.application;
 import com.liveclassassignment.notification.application.dto.NotificationResponse;
 import com.liveclassassignment.notification.application.dto.RegisterNotificationRequest;
 import com.liveclassassignment.notification.domain.Notification;
+import com.liveclassassignment.notification.domain.NotificationNotFoundException;
 import com.liveclassassignment.notification.domain.NotificationRepository;
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -52,9 +52,7 @@ public class NotificationCommandService {
     public NotificationResponse markAsRead(Long id, Long callerId) {
         Notification n = repository.findById(id)
             .orElseThrow(() -> new NotificationNotFoundException(id));
-        if (!Objects.equals(n.getRecipientId(), callerId)) {
-            throw new NotificationNotFoundException(id);
-        }
+        n.assertOwnedBy(callerId);
         n.markRead(LocalDateTime.now(clock));
         return NotificationResponse.from(n);
     }

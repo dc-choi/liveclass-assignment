@@ -1,6 +1,6 @@
 package com.liveclassassignment.common.web;
 
-import com.liveclassassignment.notification.application.NotificationNotFoundException;
+import com.liveclassassignment.notification.domain.NotificationNotFoundException;
 import com.liveclassassignment.notification.domain.NotificationStateException;
 import jakarta.validation.ConstraintViolationException;
 import java.time.Clock;

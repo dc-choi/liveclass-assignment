@@ -2,24 +2,27 @@ package com.liveclassassignment.notification.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
-import jakarta.persistence.Lob;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.time.LocalDateTime;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.annotation.LastModifiedDate;
+import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 @Entity
+@EntityListeners(AuditingEntityListener.class)
 @Table(
     name = "notification",
     indexes = {
@@ -68,14 +71,12 @@ public class Notification {
     @Column(name = "dedup_key", nullable = false, unique = true, length = 255)
     private String dedupKey;
 
-    @Lob
     @Column(columnDefinition = "TEXT")
     private String payload;
 
     @Column(name = "rendered_subject", length = 500)
     private String renderedSubject;
 
-    @Lob
     @Column(name = "rendered_body", columnDefinition = "TEXT")
     private String renderedBody;
 
@@ -129,26 +130,16 @@ public class Notification {
     @Column(nullable = false)
     private Long version;
 
+    @CreatedDate
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    @LastModifiedDate
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
     @Column(name = "sent_at")
     private LocalDateTime sentAt;
-
-    @PrePersist
-    void onCreate() {
-        LocalDateTime now = LocalDateTime.now();
-        this.createdAt = now;
-        this.updatedAt = now;
-    }
-
-    @PreUpdate
-    void onUpdate() {
-        this.updatedAt = LocalDateTime.now();
-    }
 
     public static Notification newPending(
         Long recipientId,
@@ -232,15 +223,6 @@ public class Notification {
         }
     }
 
-    public void recoverStuck() {
-        if (status != NotificationStatus.PROCESSING) {
-            return;
-        }
-        this.status = NotificationStatus.PENDING;
-        this.lockedBy = null;
-        this.lockedUntil = null;
-    }
-
     public void markRead(LocalDateTime now) {
         if (this.readAt == null) {
             this.readAt = now;
@@ -267,12 +249,14 @@ public class Notification {
         this.restoreCount++;
     }
 
-    public boolean isLockExpired(LocalDateTime now) {
-        return lockedUntil == null || lockedUntil.isBefore(now);
-    }
-
-    public boolean isRead() {
-        return readAt != null;
+    /**
+     * 호출자가 본 알림의 수신자(recipient)인지 검증. 다르면 NotificationNotFoundException.
+     * 존재 자체를 숨기는 게 의도 — 다른 사용자의 알림 ID 추측 공격 방지.
+     */
+    public void assertOwnedBy(Long callerId) {
+        if (!Objects.equals(this.recipientId, callerId)) {
+            throw new NotificationNotFoundException(this.id);
+        }
     }
 
     private static String truncate(String value, int maxLength) {

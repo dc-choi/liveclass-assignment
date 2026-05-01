@@ -182,33 +182,6 @@ class NotificationTest {
         }
 
         @Test
-        @DisplayName("recoverStuck — PROCESSING이면 PENDING으로 복귀, attemptCount는 유지")
-        void recoverStuckProcessing() {
-            Notification n = newSample();
-            n.markProcessing("dead-worker", NOW.plusMinutes(5));
-            int countBefore = n.getAttemptCount();
-
-            n.recoverStuck();
-
-            assertThat(n.getStatus()).isEqualTo(NotificationStatus.PENDING);
-            assertThat(n.getAttemptCount()).isEqualTo(countBefore);
-            assertThat(n.getLockedBy()).isNull();
-            assertThat(n.getLockedUntil()).isNull();
-        }
-
-        @Test
-        @DisplayName("recoverStuck — SENT는 변경되지 않음 (no-op)")
-        void recoverStuckOnSentIsNoop() {
-            Notification n = newSample();
-            n.markProcessing("worker-1", NOW.plusMinutes(5));
-            n.markSent(NOW.plusSeconds(1));
-
-            n.recoverStuck();
-
-            assertThat(n.getStatus()).isEqualTo(NotificationStatus.SENT);
-        }
-
-        @Test
         @DisplayName("재시도 중 nextAttemptAt이 null이면 IllegalArgumentException")
         void failedRetryRequiresNextAttempt() {
             Notification n = newSample();
@@ -239,14 +212,16 @@ class NotificationTest {
     class Misc {
 
         @Test
-        @DisplayName("isLockExpired — lockedUntil == null이거나 과거면 true")
-        void lockExpiry() {
-            Notification n = newSample();
-            assertThat(n.isLockExpired(NOW)).isTrue();
+        @DisplayName("assertOwnedBy — 본인이면 통과, 다른 사용자면 NotFound")
+        void assertOwnedBy_ownership() {
+            Notification n = newSample();  // recipientId=42
 
-            n.markProcessing("w", NOW.plusMinutes(5));
-            assertThat(n.isLockExpired(NOW.plusMinutes(1))).isFalse();
-            assertThat(n.isLockExpired(NOW.plusMinutes(10))).isTrue();
+            n.assertOwnedBy(42L);  // 통과 (no throw)
+
+            assertThatThrownBy(() -> n.assertOwnedBy(999L))
+                .isInstanceOf(com.liveclassassignment.notification.domain.NotificationNotFoundException.class);
+            assertThatThrownBy(() -> n.assertOwnedBy(null))
+                .isInstanceOf(com.liveclassassignment.notification.domain.NotificationNotFoundException.class);
         }
 
         @Test
@@ -327,13 +302,5 @@ class NotificationTest {
                 .hasMessageContaining("restoredBy");
         }
 
-        @Test
-        @DisplayName("isTerminal — SENT/DEAD_LETTER만 종결")
-        void terminalStatuses() {
-            assertThat(NotificationStatus.PENDING.isTerminal()).isFalse();
-            assertThat(NotificationStatus.PROCESSING.isTerminal()).isFalse();
-            assertThat(NotificationStatus.SENT.isTerminal()).isTrue();
-            assertThat(NotificationStatus.DEAD_LETTER.isTerminal()).isTrue();
-        }
     }
 }

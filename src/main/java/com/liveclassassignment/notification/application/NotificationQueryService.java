@@ -2,8 +2,8 @@ package com.liveclassassignment.notification.application;
 
 import com.liveclassassignment.notification.application.dto.NotificationResponse;
 import com.liveclassassignment.notification.domain.Notification;
+import com.liveclassassignment.notification.domain.NotificationNotFoundException;
 import com.liveclassassignment.notification.domain.NotificationRepository;
-import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -20,9 +20,7 @@ public class NotificationQueryService {
     public NotificationResponse getOwnedById(Long id, Long callerId) {
         Notification n = repository.findById(id)
             .orElseThrow(() -> new NotificationNotFoundException(id));
-        if (!Objects.equals(n.getRecipientId(), callerId)) {
-            throw new NotificationNotFoundException(id);
-        }
+        n.assertOwnedBy(callerId);
         return NotificationResponse.from(n);
     }
 
