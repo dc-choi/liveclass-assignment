@@ -159,6 +159,11 @@ public class Notification {
         if (type == null) throw new IllegalArgumentException("type required");
         if (channel == null) throw new IllegalArgumentException("channel required");
         if (dedupKey == null || dedupKey.isBlank()) throw new IllegalArgumentException("dedupKey required");
+        if (dedupKey.length() > 255) {
+            // DB 컬럼 VARCHAR(255). 사전 차단으로 saveAndFlush 시 DataIntegrityViolation
+            // 으로 떨어지지 않게 → 클라이언트에 400(ILLEGAL_ARGUMENT) 명확한 응답.
+            throw new IllegalArgumentException("dedupKey too long: max 255, was " + dedupKey.length());
+        }
         if (maxAttempts <= 0) throw new IllegalArgumentException("maxAttempts must be positive");
 
         Notification n = new Notification();

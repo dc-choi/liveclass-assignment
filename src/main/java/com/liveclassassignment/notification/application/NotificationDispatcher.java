@@ -77,9 +77,9 @@ public class NotificationDispatcher {
         String reason = failure.getClass().getSimpleName()
             + (failure.getMessage() != null ? ": " + failure.getMessage() : "");
 
-        if (failure instanceof PermanentSenderFailureException) {
-            log.warn("notification {} permanent failure (worker {}): {}",
-                notificationId, workerId, reason);
+        if (failure instanceof PermanentSenderFailureException permanent) {
+            log.warn("notification {} permanent failure (worker {}, type {}): {}",
+                notificationId, workerId, permanent.getClass().getSimpleName(), reason);
             return finalizer.finalizePermanentFailure(notificationId, workerId, reason);
         }
 

@@ -83,6 +83,14 @@ class NotificationTest {
                 1L, 7L, NotificationType.CLASS_D1, NotificationChannel.IN_APP,
                 null, null, "k", null, 0, null, NOW
             )).isInstanceOf(IllegalArgumentException.class);
+
+            // dedupKey 길이 256자 이상 거부 — DB VARCHAR(255) 한계 사전 차단
+            String tooLong = "a".repeat(256);
+            assertThatThrownBy(() -> Notification.newPending(
+                1L, 7L, NotificationType.CLASS_D1, NotificationChannel.IN_APP,
+                null, null, tooLong, null, 3, null, NOW
+            )).isInstanceOf(IllegalArgumentException.class)
+              .hasMessageContaining("too long");
         }
 
         @Test

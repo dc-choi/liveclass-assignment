@@ -133,7 +133,7 @@ class ManualRetryConcurrencyTest {
 
         assertThatThrownBy(() -> service.manualRetry(persisted.getId(), 9001L))
             .isInstanceOf(NotificationStateException.class)
-            .hasMessageContaining("manual retry allowed only from DEAD_LETTER");
+            .hasMessageContaining("not in retryable state");
 
         // 상태 변경 없음
         Notification reloaded = repository.findById(persisted.getId()).orElseThrow();

@@ -3,10 +3,15 @@ spring:
     name: liveclass-assignment
 
   datasource:
-    url: jdbc:h2:mem:liveclass;MODE=MySQL;DB_CLOSE_DELAY=-1
+    # 운영 도입 시 환경변수로 override 가능. 본 과제는 H2 인메모리 default.
+    url: ${DATASOURCE_URL:jdbc:h2:mem:liveclass;MODE=MySQL;DB_CLOSE_DELAY=-1}
     driver-class-name: org.h2.Driver
-    username: sa
-    password: ""
+    username: ${DATASOURCE_USERNAME:sa}
+    password: ${DATASOURCE_PASSWORD:}
+    hikari:
+      # 폴링 워커 풀(maxPool=8) + API 트래픽 + reaper 동시성 고려한 권장 시작값.
+      # 운영 트래픽 규모에 따라 20~50 권장.
+      maximum-pool-size: 20
 
   jpa:
     hibernate:

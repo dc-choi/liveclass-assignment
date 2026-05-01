@@ -90,9 +90,10 @@ public class NotificationCommandService {
             .orElseThrow(() -> new NotificationNotFoundException(id));
         // CAS 영향 0 인 경우: 이미 부활됨(PENDING) 또는 다른 상태(SENT/PROCESSING)
         // PENDING 이 아니면 잘못된 상태 자원에 retry 호출한 것 — 거부.
+        // 메시지에 현재 status 를 노출하지 않음 — 어드민 인증 부재 환경에서 임의 ID 의
+        // 상태 정보가 누출되는 것을 막는다 (운영에선 어드민 인증으로도 막힘).
         if (n.getStatus() != NotificationStatus.PENDING) {
-            throw new NotificationStateException(
-                "manual retry allowed only from DEAD_LETTER, was " + n.getStatus());
+            throw new NotificationStateException("notification not in retryable state");
         }
         return NotificationResponse.from(n);
     }
