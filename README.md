@@ -182,7 +182,7 @@ ERD: [docs/erd.md](docs/erd.md).
 
 | 카테고리 | 개수 | 핵심 검증 |
 |---|---|---|
-| 도메인 단위 | 17 | 상태 전이, audit, assertOwnedBy, markSent null 검증 |
+| 도메인 단위 | 19 | 상태 전이, audit, assertOwnedBy, markSent null 검증 |
 | Repository | 2 | UNIQUE 제약, dedup_key 조회 |
 | 등록 동시성 | 2 | 30 스레드 같은 키 → 1건만 INSERT |
 | Sender 단위 | 6 | failureRate 0/1, 채널 라우팅 |
@@ -193,8 +193,8 @@ ERD: [docs/erd.md](docs/erd.md).
 | WorkerIdentity | 4 | host:pid#uuid 형식 (이전 결함 회귀 가드) |
 | 폴링 워커 | 3 | 자동 SENT 전이, scheduled_at 게이트 |
 | Reaper | 3 | 만료 락 회수 |
-| Web 컨트롤러 | 19 | 등록/조회/페이징/필터/검증/헤더 변환 실패, **페이징 sort 안정성** |
-| 선택 엔드포인트 | 5 | 읽음, **admin retry audit** (멱등 PENDING + SENT 거부) |
+| Web 컨트롤러 | 16 | 등록/조회/페이징/필터/검증/헤더 변환 실패, **페이징 sort 안정성** |
+| 선택 엔드포인트 | 6 | 읽음, **admin retry audit** (멱등 PENDING + SENT 거부) |
 | **markAsRead 동시성** | 2 | **100 스레드 동시 read → OptimisticLock 0회**, 다른 사용자 거부 |
 | **manualRetry 동시성** | 3 | **5 스레드 동시 retry → restoreCount 정확히 1**, PENDING 멱등, SENT 거부 |
 | **종합 시나리오** | 4 | 자동 처리, 워커 사망 복구, 동시 등록 1번만 발송, **DEAD_LETTER 부활 → SENT** |

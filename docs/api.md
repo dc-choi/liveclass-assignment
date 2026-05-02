@@ -197,8 +197,10 @@ HTTP/1.1 400 Bad Request
 
 ```http
 HTTP/1.1 409 Conflict
-{ "code": "INVALID_STATE", "message": "manual retry allowed only from DEAD_LETTER, was PENDING", ... }
+{ "code": "INVALID_STATE", "message": "notification not in retryable state", ... }
 ```
+
+> 메시지에 현재 상태(PENDING/SENT 등)를 노출하지 않는다. 다른 사용자의 알림 ID 추측 시 상태 정보가 oracle 이 되는 것을 막기 위함. 도메인 메서드 `Notification.resetForManualRetry` 는 디버깅용으로 상태를 포함한 메시지(`"manual retry allowed only from DEAD_LETTER, was X"`) 를 던지지만 production path 에서는 호출되지 않는다.
 
 ## 에러 응답 공통 포맷
 
