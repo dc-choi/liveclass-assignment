@@ -82,7 +82,7 @@ docker run --rm -p 8080:8080 \
 ### 테스트 실행
 
 ```bash
-./gradlew test                                # 전체 (81/0)
+./gradlew test                                # 전체 (89/0)
 ./gradlew test --tests '*Concurrency*'        # 동시성만
 ./gradlew test --tests '*EndToEnd*'           # 종합 시나리오
 ./gradlew test --tests '*FinalizerCas*'       # CAS finalize 검증
