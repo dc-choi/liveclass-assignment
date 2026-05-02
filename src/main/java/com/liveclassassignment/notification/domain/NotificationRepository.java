@@ -155,12 +155,15 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
           AND n.recipientId = :callerId
           AND n.readAt IS NULL
         """)
-    int markReadIfUnread(@Param("id") Long id,
-                         @Param("callerId") Long callerId,
-                         @Param("now") LocalDateTime now);
+    int markReadCas(@Param("id") Long id,
+                    @Param("callerId") Long callerId,
+                    @Param("now") LocalDateTime now);
 
     /**
-     * Stuck 회수: PROCESSING 인데 lockedUntil 만료된 row를 PENDING으로 되돌림.
+     * Worker-agnostic sweeper — 다른 CAS 와 달리 lockedBy 검증 없이 만료된 락을 일괄 회수.
+     * 워커가 죽으면 lockedBy 정보가 의미 없어지므로 의도된 차이.
+     *
+     * 회수: PROCESSING 인데 lockedUntil 만료된 row를 PENDING으로 되돌림.
      * 워커가 죽었거나 lockTtl 안에 끝나지 못한 경우 복구.
      * @return 회수된 행 수
      */

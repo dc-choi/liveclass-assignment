@@ -184,16 +184,17 @@ class NotificationQueryControllerIntegrationTest {
         // page 0/1/2 size 4 누적 → 정확히 10 개 id, 중복/누락 없음
         java.util.Set<Long> seenIds = new java.util.HashSet<>();
         for (int p = 0; p < 3; p++) {
-            String body = mockMvc.perform(get("/api/v1/notifications")
-                    .header("X-User-Id", "42")
-                    .param("page", String.valueOf(p))
-                    .param("size", "4"))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"id\":(\\d+)").matcher(body);
-            while (m.find()) {
-                Long id = Long.parseLong(m.group(1));
-                assertThat(seenIds.add(id)).as("id %d 중복 노출", id).isTrue();
+            com.jayway.jsonpath.DocumentContext json = com.jayway.jsonpath.JsonPath.parse(
+                mockMvc.perform(get("/api/v1/notifications")
+                        .header("X-User-Id", "42")
+                        .param("page", String.valueOf(p))
+                        .param("size", "4"))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString()
+            );
+            java.util.List<Number> ids = json.read("$.items[*].id");
+            for (Number id : ids) {
+                assertThat(seenIds.add(id.longValue())).as("id %d 중복 노출", id).isTrue();
             }
         }
         assertThat(seenIds).hasSize(10);

@@ -64,7 +64,7 @@ public class NotificationCommandService {
      */
     @Transactional
     public NotificationResponse markAsRead(Long id, Long callerId) {
-        repository.markReadIfUnread(id, callerId, LocalDateTime.now(clock));
+        repository.markReadCas(id, callerId, LocalDateTime.now(clock));
         Notification n = repository.findById(id)
             .orElseThrow(() -> new NotificationNotFoundException(id));
         n.assertOwnedBy(callerId);
