@@ -10,6 +10,7 @@ import com.liveclassassignment.notification.domain.Notification;
 import com.liveclassassignment.notification.domain.NotificationChannel;
 import com.liveclassassignment.notification.domain.NotificationRepository;
 import com.liveclassassignment.notification.domain.NotificationType;
+import jakarta.persistence.EntityManager;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -19,6 +20,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -26,6 +29,8 @@ class NotificationQueryControllerIntegrationTest {
 
     @Autowired MockMvc mockMvc;
     @Autowired NotificationRepository repository;
+    @Autowired EntityManager em;
+    @Autowired PlatformTransactionManager txManager;
 
     @AfterEach
     void cleanup() {
@@ -151,14 +156,21 @@ class NotificationQueryControllerIntegrationTest {
     }
 
     @Test
-    @DisplayName("페이징 sort 안정성 — 같은 createdAt 다수 row 도 페이지 간 누락/중복 없음")
+    @DisplayName("페이징 sort 안정성 — 같은 createdAt 강제 후 페이지 누락/중복 없음 (id secondary key 효과 검증)")
     void pagination_sort_is_stable() throws Exception {
-        // 동일 시각으로 강제 영속하기 위해 10개를 빠르게 saveAndFlush
-        // (createdAt 정밀도가 ms 라 같은 시각으로 떨어지는 row 가 생길 수 있음).
-        // id secondary sort key 로 안정 정렬을 보장.
+        // 10개 row 영속 후 createdAt 을 강제로 동일 시각으로 통일.
+        // 이렇게 해야 secondary key (id) 가 없으면 페이지 간 비결정적 순서가 나오는
+        // 진짜 문제 시나리오를 재현하고, id secondary key 로 안정 정렬되는지 검증한다.
         for (int i = 0; i < 10; i++) {
             persist(42L, "stable-" + i, false);
         }
+        LocalDateTime fixed = LocalDateTime.of(2026, 5, 1, 10, 0, 0);
+        new TransactionTemplate(txManager).executeWithoutResult(s ->
+            em.createQuery("UPDATE Notification n SET n.createdAt = :ts " +
+                           "WHERE n.dedupKey LIKE 'stable-%'")
+                .setParameter("ts", fixed)
+                .executeUpdate()
+        );
 
         // page 0 size 4
         mockMvc.perform(get("/api/v1/notifications")
@@ -169,7 +181,7 @@ class NotificationQueryControllerIntegrationTest {
             .andExpect(jsonPath("$.items.length()").value(4))
             .andExpect(jsonPath("$.totalElements").value(10));
 
-        // page 1 size 4 + page 2 size 4 — 누적해서 모든 10개가 정확히 한 번씩 나오는지 확인
+        // page 0/1/2 size 4 누적 → 정확히 10 개 id, 중복/누락 없음
         java.util.Set<Long> seenIds = new java.util.HashSet<>();
         for (int p = 0; p < 3; p++) {
             String body = mockMvc.perform(get("/api/v1/notifications")
@@ -178,7 +190,6 @@ class NotificationQueryControllerIntegrationTest {
                     .param("size", "4"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-            // items 안의 id 추출 (간단한 정규식)
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"id\":(\\d+)").matcher(body);
             while (m.find()) {
                 Long id = Long.parseLong(m.group(1));
