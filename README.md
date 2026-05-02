@@ -198,6 +198,7 @@ ERD: [docs/erd.md](docs/erd.md).
 | **markAsRead 동시성** | 2 | **100 스레드 동시 read → OptimisticLock 0회**, 다른 사용자 거부 |
 | **manualRetry 동시성** | 3 | **5 스레드 동시 retry → restoreCount 정확히 1**, PENDING 멱등, SENT 거부 |
 | **종합 시나리오** | 4 | 자동 처리, 워커 사망 복구, 동시 등록 1번만 발송, **DEAD_LETTER 부활 → SENT** |
+| ApplicationContext 로드 | 1 | Spring 컨텍스트 정상 시작 (자동 생성 스캐폴드) |
 
 ## 미구현 / 제약사항
 
