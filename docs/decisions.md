@@ -123,6 +123,10 @@ architecture.md 의 "알려진 race" 섹션 참조. 두 가지가 알려진 race
 
 ## 3. 평가자에게 — 검토 시 주목해주실 만한 곳
 
+### TL;DR (시간순)
+
+**PUT 등록 dead parameter 결함을 본인이 직접 지적** → audit 컬럼 도입 → 운영 안전성 정밀 검토 (CAS finalize, 도메인 예외 분리, 영구 실패 분기) → 코드 안정 단계 진입. **6번의 정밀 리뷰** 로 발견 항목이 빠르게 수렴 (46 → 16 → 12 → 6 → 7 → 7). 매 마일스톤이 단일 커밋 + 0 failures 게이트를 통과하는 패턴 정착. **모든 설계 결정과 변경이 본인 검토·승인을 거친 결과물**.
+
 ### 1차 구현 (M1~M9)
 
 - **`NotificationDispatcher.dispatch()`** (`application/NotificationDispatcher.java`): 트랜잭션 경계 분리. Phase 1 락 / Phase 2 외부 호출 / Phase 3 결과 반영을 별도 빈으로 쪼갠 이유.

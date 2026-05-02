@@ -162,6 +162,8 @@ public class Notification {
         if (dedupKey.length() > 255) {
             // DB 컬럼 VARCHAR(255). 사전 차단으로 saveAndFlush 시 DataIntegrityViolation
             // 으로 떨어지지 않게 → 클라이언트에 400(ILLEGAL_ARGUMENT) 명확한 응답.
+            // NotificationCommandService.register 진입점에도 동일 검증이 있으나 도메인
+            // 응집을 위해 양쪽 유지 — newPending 이 단독 사용될 때(단위 테스트 등) 도 안전.
             throw new IllegalArgumentException("dedupKey too long: max 255, was " + dedupKey.length());
         }
         if (maxAttempts <= 0) throw new IllegalArgumentException("maxAttempts must be positive");

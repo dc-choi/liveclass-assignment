@@ -3,6 +3,8 @@
 > 이벤트 기반 / 비동기 / 운영 고려형 알림 시스템.
 > Outbox 테이블 + 폴링 워커 패턴으로 메시지 브로커 없이도 트랜잭션 정합성, 재시도, 다중 인스턴스 분배, 크래시 복구를 모두 제공.
 
+**Repository**: https://github.com/dc-choi/liveclass-assignment
+
 ---
 
 ## 프로젝트 개요
@@ -211,6 +213,7 @@ ERD: [docs/erd.md](docs/erd.md).
 - **NotificationCommandService 단일 클래스**: register / markAsRead / manualRetry 세 책임을 한 클래스에 둠. 본 과제 규모에서는 단일 클래스가 더 명확. 운영 코드 규모가 커지면 RegisterService / ReadService / AdminRetryService 로 분리 권장.
 - **운영 DB 마이그레이션**: `ddl-auto: create-drop` 은 H2 인메모리 전용. 운영 도입 시 `validate` + Flyway/Liquibase 도구 도입 필요 (decisions.md 참조).
 - **운영 인덱스 / 보안 헤더**: 데이터 규모 / 보안 강화 시 `(recipient_id, read_at, created_at)` 인덱스 추가, `server.server-header=` 비활성화 권장 (decisions.md 참조).
+- **LICENSE / GitHub Actions CI**: 채용 과제 범위 외라 미설정. 운영 도입 시 LICENSE (Apache 2.0 등) 명시 + CI 파이프라인(빌드 + 테스트 + 린트) 추가 권장.
 
 ## AI 활용 범위
 
