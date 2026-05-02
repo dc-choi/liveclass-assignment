@@ -77,7 +77,18 @@ class MarkAsReadConcurrencyTest {
 
         // 멱등 보장: readAt 은 한 번만 set 되고 그 값이 보존됨
         Notification reloaded = repository.findById(persisted.getId()).orElseThrow();
-        assertThat(reloaded.getReadAt()).isNotNull();
+        LocalDateTime firstReadAt = reloaded.getReadAt();
+        assertThat(firstReadAt).isNotNull();
+
+        // CAS 검증: readAt IS NULL 가드가 후속 호출을 차단해야 함.
+        // 시간이 흐른 뒤 markAsRead 를 다시 호출해도 readAt 가 그대로면 CAS 영향 0 = 후속 UPDATE 안 됨.
+        Thread.sleep(20);
+        service.markAsRead(persisted.getId(), 42L);
+        service.markAsRead(persisted.getId(), 42L);
+        Notification afterRetry = repository.findById(persisted.getId()).orElseThrow();
+        assertThat(afterRetry.getReadAt())
+            .as("CAS readAt IS NULL 가드 — 첫 set 이후 readAt 변경 없음")
+            .isEqualTo(firstReadAt);
     }
 
     @Test

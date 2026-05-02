@@ -155,6 +155,22 @@ class NotificationControllerIntegrationTest {
     }
 
     @Test
+    @DisplayName("dedupKey 256자 초과 — 400 ILLEGAL_ARGUMENT (DB 제약 도달 전 사전 차단)")
+    void dedup_key_too_long_returns_400() throws Exception {
+        String tooLong = "x".repeat(256);
+        mockMvc.perform(put("/api/v1/notifications/{key}", tooLong)
+                .header("X-User-Id", "7")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    { "recipientId": 42, "type": "ENROLLMENT_COMPLETED", "channel": "EMAIL" }
+                    """))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("ILLEGAL_ARGUMENT"));
+
+        assertThat(repository.count()).as("DB INSERT 시도되지 않음").isZero();
+    }
+
+    @Test
     @DisplayName("maxAttempts 0 이하 — 400")
     void invalid_max_attempts_400() throws Exception {
         mockMvc.perform(put("/api/v1/notifications/{key}", "k-4")

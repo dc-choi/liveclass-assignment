@@ -178,7 +178,7 @@ ERD: [docs/erd.md](docs/erd.md).
 ./gradlew test
 ```
 
-총 **89개 테스트** — 전부 통과 상태로 제출:
+총 **90개 테스트** — 전부 통과 상태로 제출:
 
 | 카테고리 | 개수 | 핵심 검증 |
 |---|---|---|
@@ -193,7 +193,7 @@ ERD: [docs/erd.md](docs/erd.md).
 | WorkerIdentity | 4 | host:pid#uuid 형식 (이전 결함 회귀 가드) |
 | 폴링 워커 | 3 | 자동 SENT 전이, scheduled_at 게이트 |
 | Reaper | 3 | 만료 락 회수 |
-| Web 컨트롤러 | 16 | 등록/조회/페이징/필터/검증/헤더 변환 실패, **페이징 sort 안정성** |
+| Web 컨트롤러 | 17 | 등록/조회/페이징/필터/검증/헤더 변환 실패, **페이징 sort 안정성**, **dedupKey 256자 초과 차단** |
 | 선택 엔드포인트 | 6 | 읽음, **admin retry audit** (멱등 PENDING + SENT 거부) |
 | **markAsRead 동시성** | 2 | **100 스레드 동시 read → OptimisticLock 0회**, 다른 사용자 거부 |
 | **manualRetry 동시성** | 3 | **5 스레드 동시 retry → restoreCount 정확히 1**, PENDING 멱등, SENT 거부 |
